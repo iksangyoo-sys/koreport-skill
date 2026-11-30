@@ -16,18 +16,21 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
 ├── workflows/
 │   ├── 01-report-spec.md        ← A단계: koreport로 문안 확정하는 절차
 │   ├── 02-spec-format.md        ← report_spec.md 문법
-│   └── 03-pptx-output.md        ← B단계: 출력 단계(T0~T3)와 PPT Master 연결
+│   ├── 03-pptx-output.md        ← B단계: 출력 단계(T0~T3)와 PPT Master 연결
+│   └── 04-revision.md           ← ★ 보고서 교정 요청: 원본 형식 보존·스타일 기준·금지 목록
 ├── templates/
 │   ├── onepage_spec_template.md ← 가로(row) 견본 배치 문안 양식
 │   ├── notice_spec_template.md  ← 안내문·공지 문안 양식 (텍스트 중심)
-│   ├── report_spec_template.md  ← 여러 장 보고서·세로(col) 문안 양식
+│   ├── col_spec_template.md     ← 세로(col, A4) 부록5 스타일 문안 양식
+│   ├── report_spec_template.md  ← 여러 장 보고서 문안 양식
 │   ├── col.pptx                 ← 회사 세로(A4) 양식 (세로양식)
 │   ├── row.pptx                 ← 회사 가로 양식, 견본 70장 (가로양식)
 │   └── bullet.pptx              ← 가로 도형·레이아웃 견본 16장 (도형양식)
 ├── scripts/
 │   ├── spec_to_onepage.py       ← 문안 → row.pptx 견본 배치 꽉 찬 장표  ★가로 기본(보고서)
 │   ├── spec_to_notice.py        ← 안내문 문안 → 메시지 박스 + ● 라벨 개조식 + 일정표  ★안내문 기본
-│   ├── spec_to_company.py       ← 문안 → col.pptx 세로 (★세로 기본) / row 표지+여러 장
+│   ├── spec_to_company.py       ← 문안 → col.pptx 세로, 부록5 스타일 (★세로 기본) / row 표지+여러 장
+│   ├── spec_lint.py             ← 엉망 장표 점검: 말줄임·작성 메모·수치 반복·각주 결론·중복 문장
 │   ├── spec_to_pptx.py          ← 문안 점검(--check), PPT Master 브리프 추출, 블루 양식(요청 시만)
 │   └── merge_slides.py          ← PPT Master 장표를 기본 덱에 교체 삽입
 └── koreport/                    ← koreport-skill 원본 사본 (방법론·전용 스킬)
@@ -38,7 +41,16 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
 - **T0(문안)·T1(스크립트 장표)만 동작한다.** `ppt-master/` 사본은 용량 때문에 뺐으므로 T2·T3, `source_to_md.py`, Edit Native PPTX 경로는 쓸 수 없다. 사용자가 요청하면 PC의 Claude Code 등 ppt-master가 있는 환경에서 하도록 한 줄로 안내한다. 원자료(PDF·DOCX·PPTX)는 직접 읽는다.
 - **장표 양식 = 항상 templates의 회사 양식:** 사용자가 따로 요청하지 않는 한 `templates/row.pptx`(가로)·`col.pptx`(세로) 견본 배치대로 만든다. 다른 예시 양식이나 `spec_to_pptx.py`의 고정 블루 양식은 사용자가 "블루 양식"처럼 이름을 대어 요청할 때만 쓴다(`spec_to_pptx.py`는 평소 `--check`·`--extract-visual`에만).
 
-## ★ "회사 양식에 맞춰 작성해 줘" 요청 처리 (가장 먼저 따른다)
+## ★ 보고서 "교정" 요청 처리 (가장 먼저 따른다)
+
+이미 있는 보고서(PPT·문서·문안)를 "교정해 줘", "koreport로 고쳐 줘"라고 하면 `workflows/04-revision.md`를 읽고 그대로 따른다. 요점:
+
+1. **원본 형식 보존:** 원본의 가로/세로·장 수·섹션 순서·번호 체계를 그대로 쓰고 묻지 않는다(사용자가 바꾸라 할 때만 바꿈). 원본에 없는 섹션·항목·칸은 만들지 않고, 원본의 사실·수치는 빠짐없이 옮긴다.
+2. **스타일 기준:** 세로 = 부록5 '교육결과' 장표 스타일(`1. 섹션 : 헤드라인` → `▪ 라벨 : 값` → 하늘색 헤더 표 → VOC 라벨 박스 → `▪ (라벨) 내용 → 효과`, 섹션 박스 없음, A4 한 쪽 꽉 채움) — `templates/col_spec_template.md` + `spec_to_company.py --layout col`. 가로 = row.pptx 스타일(제목 바 → `### 번호 소제목 바` → `❍ 묶음` → `▪ 줄` → 회색선 박스) — `templates/onepage_spec_template.md` + `spec_to_onepage.py`.
+3. **금지:** 말줄임(…)으로 자른 문구, 작성 메모("이번 확정에는…", "확인 필요"), 같은 수치·문장 반복, 수치 결론을 각주(*)로 숨기기, 섹션마다 박스, 뜻 없는 원형 라벨, 빈 칸·빈 영역.
+4. **점검:** 렌더링 전 `python "<RM_DIR>/scripts/spec_lint.py" <문안.md>` 경고 0개 → 렌더링 → 이미지로 원본과 방향·장 수·섹션·빈 영역 대조. 전달할 때 고친 점을 3줄 이내로 적는다.
+
+## ★ "회사 양식에 맞춰 작성해 줘" 요청 처리
 
 "/koreport-skill 회사 양식에 맞춰 아래 내용을 작성해줘"처럼 회사 양식 장표를 요청받으면:
 
@@ -60,11 +72,11 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
      python "<RM_DIR>/scripts/spec_to_onepage.py" "<작업폴더>/onepage_spec.md" -o "<작업폴더>/<제목>.pptx" --pages <장 수>
      ```
      여러 장이면 문안에 `[새쪽] 제목` 줄로 장을 나누는 것이 가장 정확하다(없으면 ❍ 묶음 단위로 고르게 나눈다). 한 장에 안 들어가면 '넘칠 수 있음' 경고가 나오므로 문안을 줄이거나 사용자에게 장 수를 늘릴지 묻는다.
-   - **세로(col):** 문안을 `report_spec.md` 형식으로 쓰고(머리말 `layout: col`, `## 섹션` + `HL:` + 【라벨】 행) `spec_to_company.py --layout col`로 렌더링한다. col.pptx 견본처럼 배너·제목 아래로 '1. 섹션 : 헤드라인'을 쌓고 【라벨】 아래 줄은 회색 둥근 라벨 + 본문 행이 된다. 장 수가 2장 이상이면 `## [새쪽] …`으로 쪽을 나눈다.
+   - **세로(col):** 문안을 `templates/col_spec_template.md` 형식으로 쓰고(머리말 `layout: col`, `## 섹션` + `HL:` + `❍ 라벨 : 값` + 표 + 【라벨】 VOC) `spec_to_company.py --layout col`로 렌더링한다. 부록5 '교육결과' 장표처럼 배너 아래로 '1. 섹션 : 헤드라인'(박스 없음)을 쌓고, ❍는 '▪ 라벨 : 값', 표는 하늘색 헤더, 【라벨】+문장은 VOC형 라벨 박스가 된다. 한 쪽을 꽉 채우게 글자 배율이 자동으로 맞춰지며, 장 수가 2장 이상일 때만 `## [새쪽] …`으로 쪽을 나눈다.
      ```bash
      python "<RM_DIR>/scripts/spec_to_company.py" "<작업폴더>/report_spec.md" -o "<작업폴더>/<제목>.pptx" --layout col
      ```
-3. **확인:** 결과를 이미지로 바꿔(LibreOffice 등) 넘침·겹침과 장 수를 확인한 뒤 파일을 전달한다. 고칠 곳은 문안 파일을 고쳐 다시 렌더링한다.
+3. **확인:** 렌더러가 출력하는 '문안 점검' 경고(`spec_lint.py`)가 0개인지 보고, 결과를 이미지로 바꿔(LibreOffice 등) 넘침·겹침·빈 영역과 장 수를 확인한 뒤 파일을 전달한다. 고칠 곳은 문안 파일을 고쳐 다시 렌더링한다. 금지 목록은 `workflows/04-revision.md` §4가 보고서 작성에도 똑같이 적용된다.
 
 - 표지가 붙은 긴 가로 보고서(목차 4~5개, 장마다 Ⅰ.Ⅱ. 장 제목)를 사용자가 원하면 `spec_to_company.py`(row 표지 + `## 장`마다 1장)를 쓴다. 이때도 장 수를 먼저 묻는다.
 - 원형 라벨·좌우 단·표로도 안 되는 구조도·흐름도·일정표는 `templates/bullet.pptx` 견본 도형을 복사해 쓰고, 그래도 안 되는 시각화만 PPT Master(T2)로 넘긴다.
@@ -86,7 +98,7 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
 |---|---|---|---|
 | **A1. 뼈대** | 목적 문장, 목차, 장별 헤드라인만 작성 | `workflows/01-report-spec.md` §1~3 | **필수** — 뼈대를 보여 주고 방향 확인 |
 | **A2. 문안** | 장별 본문을 `report_spec.md` 문법으로 작성 | `01` §4~5, `02-spec-format.md` | 필요 시 |
-| **A3. 점검** | `spec_to_pptx.py --check` + koreport 퇴고 | `01` §6 | — |
+| **A3. 점검** | `spec_lint.py`·`spec_to_pptx.py --check` + koreport 퇴고 | `01` §6, `04-revision.md` §4 | — |
 | **B. 장표** | 가로/세로·장 수를 묻고 회사 양식으로 생성(T1), 필요 시 T2~T3 | `workflows/03-pptx-output.md` | **필수** — 가로(row)/세로(col)와 장 수 |
 
 **순서를 지킨다.** (단, 사용자가 내용을 주고 "회사 양식에 맞춰 작성"을 요청한 경우는 위 ★ 절차대로 가로/세로·장 수만 묻고 바로 작성한다.) A1 뼈대가 확인되기 전에 본문을 쓰지 않고, A2 문안이 확정되기 전에 장표를 만들지 않는다. 장표를 먼저 그리면 수정 때마다 장표를 다시 만들어 비용이 몇 배로 든다.
@@ -107,7 +119,7 @@ T2·T3에서 PPT Master를 실행할 때는 `ppt-master/SKILL.md`의 규칙(무�
 - **"회사 양식에 맞춰 (아래 내용을) 작성해 줘":** 위 ★ 절차 — 안내문이면 0단계(텍스트 중심, `spec_to_notice.py`), 보고서면 가로/세로와 장 수를 먼저 묻고 templates 견본 배치대로 바로 작성.
 - **안내문·공지(교육 안내, 일정·준비물 공지):** ★ 0단계. 보고서 견본 배치(박스·라벨 바·원형 라벨)를 쓰지 않는다.
 - **"보고서를 PPT로 만들어 줘" (자료·주제만 있음):** A1 → 확인 → A2 → A3 → 가로/세로·장 수 확인 → T1(회사 양식, 요청 없이도 적용). 시각화가 필요해 보이는 장은 `@ppt-master` 후보로 제안만 하고, T2 진행은 사용자에게 맡긴다.
-- **이미 쓴 문안·보고서 초안이 있음:** 요청이 "교정"뿐이어도 koreport 진단(`koreport/references/12-revision.md`)으로 먹통/불통부터 가려 문안을 교정한다. 결과물이 PPT(또는 PPT 초안을 준 경우)면 `report_spec.md`로 옮겨 A3 → B(회사 양식)로 교정본 장표까지 만든다.
+- **이미 쓴 문안·보고서 초안이 있음 (교정):** 위 ★ 교정 절차(`workflows/04-revision.md`). koreport 진단(`koreport/references/12-revision.md`)으로 먹통/불통을 고치되 원본의 방향·장 수·섹션은 유지하고, 결과물이 PPT(또는 PPT 원본)면 세로는 부록5 스타일, 가로는 row 스타일 교정본 장표까지 만든다.
 - **"빨리·싸게":** 뼈대 확인을 한 번만 받고 T1로 끝낸다.
 - **"예쁘게·디자인 중심":** 문안은 A단계로 확정하고 T2(핵심 장만) 또는 T3. T3는 비용이 크다는 점을 한 줄로 알린다.
 - **기존 PPTX 수정:** 문구만 바꾸면 해당 장의 문안을 고쳐 회사 양식으로 다시 렌더링한다(T1 덱). PPT Master로 만든 장이나 외부 PPTX는 `ppt-master`의 Edit Native PPTX 경로를 쓴다.

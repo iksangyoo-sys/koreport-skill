@@ -30,6 +30,8 @@ row.pptx 견본(본문 장)처럼 한 장 안에 아래 블록을 위에서부�
     • 근거 / - 하위 / ▷ 부연    박스 안 문장
     ||                          여기서부터 박스 오른쪽 단(가운데 점선)
     ☞ 시사점                    박스 아래 굵은 한 줄
+    ▪ 라벨 : 값                 묶음 문장 아래·박스 위 2단계 줄(라벨 파란 굵게)
+    ### 소제목                  번호 소제목 바(파란 번호 칸 + 파란 굵은 글 + 아래 선)
     "문장" / “문장”             장 맨 아래 따옴표 문장(장마다 1개)
     [새쪽] 제목                 새 장(제목 생략 시 머리말 title)
     ## 장 제목 / HL: …          report_spec.md 형식도 읽는다(HL을 ❍ 묶음 문장으로 사용)
@@ -98,6 +100,8 @@ class Section:
     cols: list = field(default_factory=lambda: [[]])
     split: float | None = None   # 왼쪽 단 비율
     after: list = field(default_factory=list)   # ☞ 줄
+    leads: list = field(default_factory=list)   # ▪ 줄(묶음 문장 아래, 박스 위)
+    bar: str = ""                                # ### 소제목 → 번호 소제목 바
 
 
 @dataclass
@@ -166,6 +170,10 @@ def parse(path: Path):
         if ln.startswith("# ") and not ln.startswith("## "):
             pages[-1].title = ln[2:].strip() if len(pages) > 1 or title == path.stem else pages[-1].title
             continue
+        if ln.startswith("### ") or ln.startswith("▣"):   # 번호 소제목 바 (row 견본 '1 ~~~')
+            pages[-1].sections.append(Section(bar=re.sub(r"^(###\s*|▣\s*)", "", ln).strip()))
+            sec = None
+            continue
         if ln.startswith("## "):            # report_spec.md 형식: 장 = 묶음
             sec = Section(heading="")
             sec._chapter = re.sub(r"\s*@ppt-master\s*$", "", ln[3:].strip())  # type: ignore[attr-defined]
@@ -208,6 +216,9 @@ def parse(path: Path):
             ensure_sec().after.append(ln)
             continue
         s = ensure_sec()
+        if ln.startswith(("▪", "§")) and not any(s.cols):
+            s.leads.append(lead_text(ln))
+            continue
         if ln.startswith(("* ", "※", "** ", "1)")) and not any(s.cols) :
             s.notes.append(ln)
             continue
@@ -229,6 +240,15 @@ def parse(path: Path):
                 s.heading = "❍ " + re.sub(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩIVX\d]+\.\s*", "", s._chapter)  # type: ignore[attr-defined]
     pages = [p for p in pages if p.sections or p.quote]
     return meta, pages, explicit_break
+
+
+def lead_text(ln: str) -> str:
+    """'▪ 라벨 : 값' → 라벨을 파란 굵게(row 견본 ▪ 줄)."""
+    rest = ln[1:].strip()
+    m = re.match(r"^([^:：*_]{1,14}?)\s*[:：]\s*(.+)$", rest)
+    if m:
+        rest = f"**{m.group(1)}** : {m.group(2)}"
+    return "▪ " + rest
 
 
 # ── 크기 추정 ─────────────────────────────────────────────────────────
@@ -316,9 +336,20 @@ def col_widths(sec: Section):
     return [lw - 0.2, BW - lw - 0.2]
 
 
+BAR_H = 0.4
+
+
 def heading_h(sec, k):
+    if sec.bar:
+        return BAR_H * k + 0.04
     size = 15 * k
-    return n_lines(sec.heading, size, HW) * lh(size, 1.0) + 0.06
+    h = n_lines(sec.heading, size, HW) * lh(size, 1.0) + 0.06 if sec.heading else 0.0
+    return h + leads_h(sec, k)
+
+
+def leads_h(sec, k):
+    size = 13 * k
+    return sum(n_lines(t, size, HW - 0.35) * lh(size, 1.05) + 0.03 for t in sec.leads)
 
 
 def notes_h(sec, k):
@@ -578,14 +609,47 @@ def draw_col(s, items, x, y, width, height, k):
     flush(cy)
 
 
-def draw_section(s, sec: Section, y, k, extra):
+def draw_bar(s, text, no, y, k):
+    """row 견본의 번호 소제목 바: 파란 번호 칸 + 파란 굵은 글 + 아래 회색 선."""
+    h = BAR_H * k
+    b = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(0.27), I(y + 0.04), I(h * 0.75), I(h - 0.06))
+    _drop_style(b)
+    b.fill.solid()
+    b.fill.fore_color.rgb = RGBColor(0x1F, 0x77, 0xB4)
+    b.line.fill.background()
+    tf = b.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.CENTER)
+    runs(tf.paragraphs[0], str(no), 14 * k, RGBColor(0xFF, 0xFF, 0xFF), True)
+    tf = tbox(s, 0.27 + h * 0.75 + 0.08, y, 10.2 - h * 0.75, h, MSO_ANCHOR.MIDDLE)
+    runs(tf.paragraphs[0], text, 15 * k, KEY, True)
+    ln = s.shapes.add_connector(1, I(0.27), I(y + h + 0.01), I(10.56), I(y + h + 0.01))
+    _drop_style(ln)
+    ln.line.color.rgb = LINEC
+    ln.line.width = Pt(0.75)
+    return y + h + 0.04
+
+
+def draw_section(s, sec: Section, y, k, extra, bar_no=0):
+    if sec.bar:
+        return draw_bar(s, sec.bar, bar_no, y, k)
     size = 15 * k
-    hh = heading_h(sec, k)
-    tf = tbox(s, HX, y, HW, hh)
-    p = tf.paragraphs[0]
-    para_fmt(p, 1.0, hang=0.25)
-    runs(p, sec.heading, size, bold=True)
-    y += hh
+    if sec.heading:
+        hh = heading_h(sec, k) - leads_h(sec, k)
+        tf = tbox(s, HX, y, HW, hh)
+        p = tf.paragraphs[0]
+        para_fmt(p, 1.0, hang=0.25)
+        runs(p, sec.heading, size, bold=True)
+        y += hh
+    for t in sec.leads:
+        lsz = 13 * k
+        h = n_lines(t, lsz, HW - 0.35) * lh(lsz, 1.05) + 0.03
+        tf = tbox(s, HX + 0.25, y, HW - 0.25, h)
+        p = tf.paragraphs[0]
+        para_fmt(p, 1.05, hang=0.2)
+        runs(p, t, lsz)
+        y += h
     for n in sec.notes:
         nh = n_lines(n, 10.5 * k, BW) * lh(10.5 * k, 1.0)
         tf = tbox(s, BX, y, BW, nh)
@@ -652,6 +716,13 @@ def paginate(pages, want, explicit):
 
 
 def build(spec: Path, out: Path, template: Path, want: int | None):
+    sys.path.insert(0, str(HERE))
+    from spec_lint import lint_text
+    lint = lint_text(spec.read_text(encoding="utf-8-sig"))
+    if lint:
+        print(f"  문안 점검: 고칠 곳 {len(lint)}개 (고친 뒤 다시 렌더링)")
+        for m in lint:
+            print("   -", m)
     meta, pages, explicit = parse(spec)
     if not pages:
         sys.exit("문안에서 ❍ 묶음을 찾지 못했습니다.")
@@ -666,7 +737,9 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
     prs = Presentation(str(template))
     layout = prs.slides[2].slide_layout if len(prs.slides) > 2 else None
     if layout is None or layout.name != LAYOUT_NAME:
-        layout = next((l for l in prs.slide_layouts if l.name == LAYOUT_NAME), prs.slide_layouts[0])
+        all_layouts = [l for m in prs.slide_masters for l in m.slide_layouts]
+        layout = next((l for l in all_layouts if l.name == LAYOUT_NAME),
+                      prs.slides[-1].slide_layout if len(prs.slides) else prs.slide_layouts[0])
     lst = prs.slides._sldIdLst
     for sld in list(lst):
         prs.part.drop_rel(sld.get(qn("r:id")))
@@ -681,6 +754,9 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
                 ph._element.getparent().remove(ph._element)
         if s.shapes.title is not None:
             s.shapes.title.text_frame.text = pg.title
+        else:  # 제목 자리표시자가 없는 레이아웃이면 제목 바 위치에 직접 쓴다
+            tf = tbox(s, 0.15, 0.11, 7.81, 0.51, MSO_ANCHOR.MIDDLE)
+            runs(tf.paragraphs[0], pg.title, 24, RGBColor(0xFF, 0xFF, 0xFF), True)
         tf = tbox(s, 9.96, 0.31, 0.79, 0.4, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
         para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
@@ -697,9 +773,12 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
         rest = spare - gap_add * (n - 1)
         box_add = min(0.45, rest / len(boxes)) if boxes else 0.0  # 너무 크면 빈 박스가 되므로 상한
         y = TOP
+        bar_no = 0
         for i, sec in enumerate(pg.sections):
-            y = draw_section(s, sec, y, k, box_add if i in boxes else 0.0)
-            y += GAP + gap_add
+            if sec.bar:
+                bar_no += 1
+            y = draw_section(s, sec, y, k, box_add if i in boxes else 0.0, bar_no)
+            y += (0.02 if sec.bar else GAP + gap_add)
         if pg.quote:
             tf = tbox(s, 0.0, QUOTE_Y, 10.83, QUOTE_H, MSO_ANCHOR.MIDDLE)
             p = tf.paragraphs[0]

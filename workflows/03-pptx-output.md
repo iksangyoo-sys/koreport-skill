@@ -26,14 +26,15 @@
 ```bash
 # 가로 = row.pptx 견본 배치(묶음 문장·회색선 박스·라벨 바·표·원형 라벨·하단 따옴표), 장마다 꽉 차게
 python "<RM_DIR>/scripts/spec_to_onepage.py" "<project>/onepage_spec.md" -o "<project>/<제목>.pptx" --pages <장 수>
-# 세로 = col.pptx 견본 배치(배너·제목 아래 '1. 섹션 : 헤드라인' + 둥근 라벨 행)
+# 세로 = 부록5 '교육결과' 스타일(배너 아래 '1. 섹션 : 헤드라인', ▪ 라벨 : 값, 하늘색 헤더 표, VOC 라벨 박스, A4 한 쪽 꽉 채움)
 # 안내문·공지 = 메시지 박스 + ● 라벨: 값 + 일정표 + ■ 문의 (텍스트 중심, 1장)
 python "<RM_DIR>/scripts/spec_to_notice.py" "<project>/notice_spec.md" -o "<project>/<제목>.pptx"
 python "<RM_DIR>/scripts/spec_to_company.py" "<project>/report_spec.md" -o "<project>/<제목>.pptx" --layout col
 ```
 
 - 가로 문법은 `02-spec-format.md`의 '가로 견본 배치 문법'과 `templates/onepage_spec_template.md`. 여러 장이면 `[새쪽] 제목`으로 나눈다. 가로 렌더러는 report_spec.md(`## 장`, `HL:`)도 읽어 HL을 ❍ 묶음 문장으로 쓴다.
-- 세로 문법은 `02-spec-format.md` 그대로다. 【라벨】 아래 줄이 '둥근 라벨 + 본문' 행이 되고, `## [새쪽] …`으로 쪽을 나눈다.
+- 세로 문법은 `02-spec-format.md` '세로 문법'과 `templates/col_spec_template.md`. 섹션 박스는 그리지 않고, 【라벨】+문장이 VOC형 라벨 박스가 된다. 한 쪽을 꽉 채우게 맞추며 `## [새쪽] …`에서만 쪽을 나눈다.
+- 모든 렌더러는 그리기 전에 `spec_lint.py` 경고(말줄임·작성 메모·수치 반복·각주 결론·중복 문장)를 출력한다. 경고가 남아 있으면 문안을 고쳐 다시 렌더링한다. 교정 요청은 `04-revision.md`를 따른다.
 - 표지가 붙은 긴 가로 보고서만 `spec_to_company.py`(row, `## 장`마다 1장)를 쓴다.
 - 구조도·흐름도: `templates/bullet.pptx` 견본 도형을 복사해 쓴다.
 - 안내문·공지는 `spec_to_onepage.py`로 그리지 않는다. 보고서 견본(묶음 박스·라벨 바·원형 라벨)이 들어가 도표 위주가 된다. `spec_to_notice.py`와 `templates/notice_spec_template.md`를 쓴다(문법은 `02-spec-format.md` '안내문 문법').

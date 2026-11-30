@@ -9,12 +9,15 @@ report_spec.md(workflows/02-spec-format.md)를 그대로 쓴다.
     python spec_to_company.py <report_spec.md> [-o 결과.pptx] [--layout row|col] [--check]
 
     --layout row   가로 양식(기본). '## 장 제목' 하나 = 장표 한 장, 표지는 양식 1쪽을 채운다.
-    --layout col   A4 세로 양식. 제목 배너 아래로 '## 장'을 '1. 장 제목 : 헤드라인' 섹션으로
-                   차례로 쌓고, 쪽이 차면 다음 쪽으로 넘긴다. '## [새쪽] …'은 새 쪽에서 시작.
+    --layout col   A4 세로 양식(부록5 '교육결과' 장표 스타일). 제목 배너 아래로 '## 장'을
+                   '1. 장 제목 : 헤드라인' 섹션으로 쌓는다. 섹션마다 박스를 두르지 않고,
+                   ❍■○□ 1단계는 '▪ 라벨 : 값', 표는 하늘색 헤더, 【라벨】+문장은 VOC형 라벨 박스.
+                   한 쪽을 꽉 채우게 글자 배율을 맞추고, '## [새쪽] …'에서만 쪽을 나눈다
+                   (최소 배율로도 넘칠 때만 섹션 단위로 다음 쪽으로 넘김).
     머리말에 'layout: col'을 적어도 된다(명령행 옵션이 우선).
 
-강조: '**핵심어**' → 가로는 #3333CC 굵게, 세로는 #1F77A2 굵게.
-세로 양식에서 【라벨】 바로 아래 줄들은 '회색 둥근 라벨 + 본문' 행으로 그린다.
+강조: '**핵심어**' → 가로는 #3333CC 굵게, 세로는 #0000CC 굵게. '__굵게__' → 검정 굵게.
+렌더링 전에 spec_lint.py 점검(말줄임·작성 메모·수치 반복·중복 문장)을 함께 출력한다.
 의존성: python-pptx
 """
 
@@ -29,6 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from spec_to_pptx import Block, Slide, Spec, check, parse_spec  # noqa: E402
+from spec_lint import lint_text  # noqa: E402
 
 from lxml import etree  # noqa: E402
 from pptx import Presentation  # noqa: E402
@@ -58,12 +62,14 @@ def I(v: float) -> int:
 
 # ── 공통 텍스트 유틸 ───────────────────────────────────────────────────
 def runs(p, text: str, size: float, color=BLACK, bold=False, key=NAVY):
-    for part in re.split(r"(\*\*[^*]+\*\*)", text):
+    for part in re.split(r"(\*\*[^*]+\*\*|__[^_]+__)", text):
         if not part:
             continue
         c, b = color, bold
         if part.startswith("**") and part.endswith("**") and len(part) > 4:
             part, c, b = part[2:-2], key, True
+        elif part.startswith("__") and part.endswith("__") and len(part) > 4:
+            part, b = part[2:-2], True
         r = p.add_run()
         r.text = part
         f = r.font
@@ -427,191 +433,359 @@ def render_row(spec: Spec, template: Path, out: Path):
     prs.save(out)
 
 
-# ── 세로 양식 (col.pptx, A4) ──────────────────────────────────────────
-COL_KEY = RGBColor(0x1F, 0x77, 0xA2)
+# ── 세로 양식 (col.pptx, A4) — 부록5 '교육결과' 장표 스타일 ───────────────
+#
+#   [배너 제목]                                         '날짜 | 부서
+#   1. 섹션 제목 : 헤드라인          ← 번호·제목 파란 굵게, 헤드라인 검정 굵게 (섹션 박스 없음)
+#     ▪ 라벨 : 값                    ← ❍■○□▪ 1단계는 모두 ▪ 로, '라벨 :' 굵게
+#        - 하위 / * 보충
+#     ┌ 하늘색 헤더 표 ─────────┐    ← 【제목】은 표 위 작은 굵은 캡션
+#     ┌──────┬─────────────┐     ← 【라벨】+문장이 이어지면 VOC형 라벨 박스(행 사이 점선)
+#     │ 라벨 │ • 문장         │
+#     └──────┴─────────────┘
+#     ☞ 시사점 (파란 굵게)
+#
+# 한 쪽(A4)을 꽉 채우도록 글자 배율(0.82~1.15)과 섹션 간격을 자동으로 맞춘다.
+# 쪽은 '## [새쪽] …'에서만 나누고, 최소 배율로도 넘칠 때만 섹션 단위로 다음 쪽으로 넘긴다.
+COL_KEY = RGBColor(0x00, 0x00, 0xCC)       # 부록5 강조 파랑
+COL_HEAD = RGBColor(0x00, 0x00, 0xCC)
 COL_W, COL_H = 7.5, 10.0
-COL_X, COL_BW = 0.29, 6.93          # 섹션 박스
-COL_TOP1, COL_TOPN, COL_BOTTOM = 0.82, 0.45, 9.65
+COL_X, COL_BW = 0.29, 6.93                 # 본문 영역
+COL_TOPN, COL_BOTTOM = 0.45, 9.7
+COL_SCALES = [1.15, 1.1, 1.05, 1.0, 0.96, 0.92, 0.88, 0.85, 0.82]
+DGRAY = RGBColor(0x40, 0x40, 0x40)
+TBL_HEAD = "E5FFFF"
+TBL_LINE = "BFBFBF"
+TBL_EDGE = "4F81BD"
+BOX_LABEL_W = 1.0
+LEVEL1_COL = LEVEL1 + ("▪", "§")
 
 
-def col_style(t: str):
-    if t.startswith(LEVEL1) or re.match(r"^[①-⑩❶-❿]", t):
-        return 12, True, BLACK, 0.0, 0.18, 4
+def col_emph(rest: str) -> str:
+    """1단계 문장: '라벨 : 값'의 라벨 굵게, 앞 '(라벨)' 파란 굵게, '→ 결과' 파란 굵게."""
+    rest = rest.strip()
+    m = re.match(r"^(\([^()]{1,12}\))\s*(.*)$", rest)
+    if m and "**" not in m.group(1):
+        rest = f"**{m.group(1)}** {m.group(2)}"
+    elif "**" not in rest.split(":")[0] and "__" not in rest:
+        m = re.match(r"^([^:：]{1,14}?)\s*[:：]\s*(.+)$", rest)
+        if m:
+            rest = f"__{m.group(1)}__ : {m.group(2)}"
+    if "→" in rest:
+        head, tail = rest.rsplit("→", 1)
+        if tail.strip() and "**" not in tail and len(tail.strip()) <= 25:
+            rest = f"{head.rstrip()} → **{tail.strip()}**"
+    return rest
+
+
+def col_line(t: str):
+    """(그릴 글, 크기, 굵게, 색, 왼쪽 여백, 내어쓰기, 앞 간격pt)"""
+    if t.startswith(LEVEL1_COL) or re.match(r"^[①-⑩❶-❿]", t):
+        if re.match(r"^[①-⑩❶-❿]", t):
+            return col_emph(t), 12, False, BLACK, 0.12, 0.22, 5
+        return "▪ " + col_emph(t[1:]), 12, False, BLACK, 0.12, 0.2, 5
     if t.startswith("•"):
-        return 11.5, False, BLACK, 0.12, 0.15, 2
+        return "• " + t[1:].strip(), 11.5, False, BLACK, 0.34, 0.16, 2
     if t.startswith(("-", "–")):
-        return 10.5, False, GRAY, 0.3, 0.13, 1
+        return "- " + t[1:].strip(), 11, False, DGRAY, 0.5, 0.14, 1
     if t.startswith("☞"):
-        return 12, True, COL_KEY, 0.0, 0.2, 4
-    if t.startswith("※"):
-        return 10, False, GRAY, 0.0, 0.17, 2
+        return "☞ " + t[1:].strip(), 12, True, COL_KEY, 0.12, 0.24, 5
+    if t.startswith(("※", "*")):
+        return t, 10, False, GRAY, 0.5, 0.0, 1
     if t.startswith("▷"):
-        return 11, False, BLACK, 0.12, 0.17, 2
-    return 11.5, False, BLACK, 0.0, 0.0, 2
+        return t, 11, False, BLACK, 0.34, 0.17, 2
+    return t, 11.5, False, BLACK, 0.12, 0.0, 3
 
 
-def col_lines_h(lines, w):
-    return sum(text_h(t, col_style(t)[0], w - col_style(t)[3], 1.05) + col_style(t)[5] / 72 for t in lines) + 0.04
+class ColPen:
+    """measure=True 이면 높이만 재고 그리지 않는다."""
+
+    def __init__(self, s, k: float, measure: bool):
+        self.s, self.k, self.measure = s, k, measure
+
+    # 문장 묶음
+    def lines(self, x, y, w, lines) -> float:
+        k = self.k
+        specs = [col_line(t) for t in lines]
+        h = sum(text_h(t, sz * k, w - left - 0.05, 1.1) + bf * k / 72 for t, sz, _, _, left, _, bf in specs) + 0.04
+        if not self.measure:
+            tf = tbox(self.s, x, y, w, h)
+            for i, (t, sz, b, c, left, hang, bf) in enumerate(specs):
+                p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+                para_fmt(p, 1.1, 0 if i == 0 else bf * k, hang=hang, left=left)
+                runs(p, t, sz * k, c, b, key=COL_KEY)
+        return h
+
+    def caption(self, x, y, w, t) -> float:
+        k = self.k
+        h = 11 * k * 1.25 / 72 + 0.02
+        if not self.measure:
+            tf = tbox(self.s, x + 0.12, y, w - 0.12, h)
+            runs(tf.paragraphs[0], f"〈{t}〉", 10.5 * k, DGRAY, True)
+        return h
+
+    def table(self, x, y, w, rows) -> float:
+        k = self.k
+        size = 10.5 * k
+        ncol = max(len(r) for r in rows)
+        rows = [r + [""] * (ncol - len(r)) for r in rows]
+        wts = [max(0.5, max(text_w(r[c], size) for r in rows) + 0.2) for c in range(ncol)]
+        cw = [w * v / sum(wts) for v in wts]
+        hs = []
+        for r in rows:
+            nl = max(max(1, -(-text_w(v, size) * 1.05 // max(cw[j] - 0.1, 0.3))) for j, v in enumerate(r))
+            hs.append(max(0.27 * k, nl * size * 1.2 / 72 + 0.08))
+        if self.measure:
+            return sum(hs) + 0.08
+        gt = self.s.shapes.add_table(len(rows), ncol, I(x), I(y), I(w), I(sum(hs)))
+        tbl = gt.table
+        tblpr = tbl._tbl.tblPr
+        tblpr.set("firstRow", "0")
+        tblpr.set("bandRow", "0")
+        for j, c in enumerate(cw):
+            tbl.columns[j].width = I(c)
+        num = re.compile(r"^[\s△▲▼↑↓+\-−]?[\d,.]+\s*(%p?|점|억|천|만|원|명|건|개|시간|hr|배|社)?[\s↑↓]*$")
+        # 열 단위로 정렬을 통일: 긴 글이 하나라도 있는 글 열은 왼쪽, 나머지(숫자·짧은 말)는 가운데
+        left_col = [any(not num.match(re.sub(r"\*\*|__", "", r[j]) or "x") and len(r[j]) > 12 for r in rows[1:])
+                    for j in range(ncol)]
+        for i, r in enumerate(rows):
+            tbl.rows[i].height = I(hs[i])
+            for j, val in enumerate(r):
+                cell = tbl.cell(i, j)
+                cell.margin_left = cell.margin_right = I(0.05)
+                cell.margin_top = cell.margin_bottom = I(0.01)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                p = cell.text_frame.paragraphs[0]
+                para_fmt(p, 1.0)
+                if i == 0:
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = RGBColor.from_string(TBL_HEAD)
+                    runs(p, val, size, BLACK, True, key=COL_KEY)
+                    p.alignment = PP_ALIGN.CENTER
+                else:
+                    cell.fill.background()
+                    runs(p, val, size, key=COL_KEY)
+                    p.alignment = PP_ALIGN.LEFT if left_col[j] else PP_ALIGN.CENTER
+                tcpr = cell._tc.get_or_add_tcPr()
+                for pos, side in enumerate(("L", "R", "T", "B")):
+                    tag = qn(f"a:ln{side}")
+                    old = tcpr.find(tag)
+                    if old is not None:
+                        tcpr.remove(old)
+                    edge = (side == "T" and i == 0) or (side == "B" and i == len(rows) - 1)
+                    outer = (side == "L" and j == 0) or (side == "R" and j == ncol - 1)
+                    if outer:
+                        ln = tcpr.makeelement(tag, {"w": "0"})
+                        ln.append(ln.makeelement(qn("a:noFill"), {}))
+                    else:
+                        ln = tcpr.makeelement(tag, {"w": "12700" if edge else "3175"})
+                        sf = ln.makeelement(qn("a:solidFill"), {})
+                        sf.append(sf.makeelement(qn("a:srgbClr"), {"val": TBL_EDGE if edge else TBL_LINE}))
+                        ln.append(sf)
+                    tcpr.insert(pos, ln)
+        return sum(hs) + 0.08
+
+    def label_box(self, x, y, w, items) -> float:
+        """[(라벨, 문장들)] → 왼쪽 회색 라벨 칸 + 오른쪽 문장, 행 사이 점선 (부록5 VOC 박스)."""
+        k = self.k
+        lw = BOX_LABEL_W * min(k, 1.05)
+        tw = w - lw - 0.2
+        heights = []
+        for lab, lines in items:
+            lines = [t if t.startswith(("•", "-", "–", "※", "*", "☞", "▷")) else "• " + re.sub(r"^[❍■○□◎▪§]\s*", "", t) for t in lines]
+            th = sum(text_h(col_line(t)[0], col_line(t)[1] * k, tw - 0.05, 1.1) + 2 * k / 72 for t in lines) + 0.06
+            heights.append((lab, lines, max(th, 0.34 * k) + 0.08))
+        h = sum(v[2] for v in heights) + 0.06
+        if self.measure:
+            return h + 0.08
+        outline_box(self.s, x, y, w, h).line.color.rgb = RGBColor(0x7F, 0x7F, 0x7F)
+        yy = y + 0.03
+        for n, (lab, lines, rh) in enumerate(heights):
+            b = self.s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(x + 0.06), I(yy + 0.04), I(lw), I(rh - 0.08))
+            _drop_style(b)
+            b.fill.solid()
+            b.fill.fore_color.rgb = RGBColor(0xEE, 0xEE, 0xEE)
+            b.line.fill.background()
+            tf = b.text_frame
+            tf.margin_left = tf.margin_right = I(0.03)
+            tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+            tf.word_wrap = True
+            p = tf.paragraphs[0]
+            para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
+            runs(p, lab, (11 if text_w(lab, 11 * k) < lw - 0.1 else 9.5) * k, BLACK, True)
+            tf2 = tbox(self.s, x + lw + 0.14, yy + 0.04, tw, rh - 0.08, MSO_ANCHOR.MIDDLE)
+            for i, t in enumerate(lines):
+                tt, sz, bb, cc, _, hang, bf = col_line(t)
+                p = tf2.paragraphs[0] if i == 0 else tf2.add_paragraph()
+                para_fmt(p, 1.1, 0 if i == 0 else 2 * k, hang=hang if hang else 0.0, left=0.0)
+                runs(p, tt, sz * k, cc, bb, key=COL_KEY)
+            if n < len(heights) - 1:
+                ln = self.s.shapes.add_connector(1, I(x + 0.06), I(yy + rh), I(x + w - 0.06), I(yy + rh))
+                _drop_style(ln)
+                ln.line.color.rgb = RGBColor(0xA6, 0xA6, 0xA6)
+                ln.line.width = Pt(0.5)
+                etree.SubElement(ln.line._get_or_add_ln(), qn("a:prstDash"), val="sysDot")
+            yy += rh
+        return h + 0.08
 
 
-def col_draw_lines(s, x, y, w, lines):
-    h = col_lines_h(lines, w)
-    tf = tbox(s, x, y, w, h)
-    for i, t in enumerate(lines):
-        size, bold, color, left, hang, before = col_style(t)
-        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        para_fmt(p, 1.05, 0 if i == 0 else before, hang=hang, left=left)
-        runs(p, t, size, color, bold, key=COL_KEY)
-    return h
-
-
-PILL_W = 0.98
-
-
-def col_block_h(blk: Block) -> float:
-    h = 0.0
-    if blk.table:
-        h += 10.5 * 2.0 / 72 * len(blk.table) + 0.08
-    if blk.lines:
-        w = COL_BW - 0.22 - (PILL_W + 0.1 if blk.title else 0)
-        h += max(col_lines_h(blk.lines, w), 0.28 if blk.title else 0)
-    elif blk.title and not blk.table:
-        h += 0.28
-    if blk.title and blk.table:
-        h += 0.3
-    return h + 0.08
-
-
-def col_section_h(sl: Slide) -> float:
-    head = sl.chapter + (" : " + sl.headline if sl.headline else "")
-    h = max(0.32, text_h(head, 13, 7.0, 1.0) + 0.06) + 0.04  # 섹션 제목
-    if sl.subline:
-        h += 0.22
-    blocks = [b for col in sl.columns for b in col]
-    if blocks:
-        h += 0.12 + sum(col_block_h(b) for b in blocks)
-    h += 0.24 * len(sl.footnotes)
-    if sl.bottom:
-        h += 0.34
-    return h + 0.14
-
-
-def pill(s, x, y, w, h, t):
-    b = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, I(x), I(y), I(w), I(h))
-    _drop_style(b)
-    b.fill.solid()
-    b.fill.fore_color.rgb = LGRAY
-    b.line.fill.background()
-    tf = b.text_frame
-    tf.margin_left = tf.margin_right = I(0.02)
-    tf.margin_top = tf.margin_bottom = 0
-    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tf.word_wrap = False
-    p = tf.paragraphs[0]
-    para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
-    size = 10.5 if text_w(t, 10.5) < w - 0.08 else 9
-    runs(p, t, size, BLACK, True)
-
-
-def col_section(s, sl: Slide, y: float, num: int | None):
+def col_heading(sl: Slide, num: int | None) -> tuple[str, str]:
     head = re.sub(r"^\[새쪽\]\s*", "", sl.chapter)
     head = re.sub(r"\s+_\s+", " : ", head)
     if num is not None and not re.match(r"^([0-9]+\.|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.|\[)", head):
         head = f"{num}. {head}"
-    if sl.headline:
-        head = f"{head} : {sl.headline}"
-    hh = max(0.32, text_h(head, 13, 7.0, 1.0) + 0.06)
-    tf = tbox(s, 0.19, y, 7.1, hh, MSO_ANCHOR.MIDDLE)
-    para_fmt(tf.paragraphs[0], 1.0)
-    runs(tf.paragraphs[0], head.replace("**", ""), 13, COL_KEY, True, key=COL_KEY)
-    y += hh + 0.04
+    return head, (sl.headline or "")
+
+
+def col_section(pen: ColPen, sl: Slide, y: float, num: int | None) -> float:
+    k, s = pen.k, pen.s
+    y0 = y
+    head, hl = col_heading(sl, num)
+    hsize, lsize = 14 * k, 13 * k
+    full = head + (" : " + hl.replace("**", "") if hl else "")
+    one = text_w(head, hsize) + text_w(" : " + hl.replace("**", ""), lsize) if hl else text_w(head, hsize)
+    nl = max(1, -(-one * 1.05 // (COL_BW - 0.1)))
+    hh = nl * hsize * 1.25 / 72 + 0.06
+    if not pen.measure:
+        tf = tbox(s, COL_X - 0.05, y, COL_BW + 0.1, hh, MSO_ANCHOR.MIDDLE)
+        p = tf.paragraphs[0]
+        para_fmt(p, 1.05)
+        runs(p, head, hsize, COL_HEAD, True)
+        if hl:
+            runs(p, " : " + hl, lsize, BLACK, True, key=COL_KEY)
+    y += hh + 0.05 * k
     if sl.subline:
-        tf = tbox(s, 0.3, y - 0.04, 6.9, 0.24)
-        runs(tf.paragraphs[0], sl.subline, 10, GRAY, key=COL_KEY)
-        y += 0.22
+        y += pen.lines(COL_X, y, COL_BW, [sl.subline])
 
     blocks = [b for col in sl.columns for b in col]
-    if blocks:
-        top = y
-        y += 0.1
-        for blk in blocks:
-            x = COL_X + 0.11
-            w = COL_BW - 0.22
-            if blk.title and blk.lines and not blk.table:
-                lh = col_lines_h(blk.lines, w - PILL_W - 0.1)
-                py = y + (lh - 0.24) / 2 if lh < 0.45 else y + 0.02
-                pill(s, x, py, PILL_W, 0.24, blk.title.strip("【】 "))
-                col_draw_lines(s, x + PILL_W + 0.1, y, w - PILL_W - 0.1, blk.lines)
-                y += max(lh, 0.28) + 0.08
-                continue
-            if blk.title:
-                pill(s, x, y + 0.02, max(PILL_W, text_w(blk.title, 10.5) + 0.3), 0.24, blk.title.strip("【】 "))
-                y += 0.3
-            if blk.table:
-                y += table(s, blk.table, x, y, w, 10.5, key=COL_KEY) + 0.08
-            if blk.lines:
-                y += col_draw_lines(s, x, y, w, blk.lines)
-            y += 0.08
-        outline_box(s, COL_X, top, COL_BW, y - top)
-    for fn in sl.footnotes:
-        tf = tbox(s, COL_X, y + 0.02, COL_BW, 0.22)
-        runs(tf.paragraphs[0], fn, 9.5, GRAY, key=GRAY)
-        y += 0.24
+    i = 0
+    while i < len(blocks):
+        blk = blocks[i]
+        if blk.title and blk.lines and not blk.table:
+            group = []
+            while i < len(blocks) and blocks[i].title and blocks[i].lines and not blocks[i].table:
+                group.append((blocks[i].title.strip("【】 "), blocks[i].lines))
+                i += 1
+            y += pen.label_box(COL_X + 0.12, y + 0.02, COL_BW - 0.12, group) + 0.02
+            continue
+        if blk.title:
+            y += pen.caption(COL_X, y, COL_BW, blk.title.strip("【】 "))
+        if blk.table:
+            y += pen.table(COL_X + 0.12, y, COL_BW - 0.12, blk.table)
+        if blk.lines:
+            y += pen.lines(COL_X, y, COL_BW, blk.lines)
+        i += 1
     if sl.bottom:
-        tf = tbox(s, COL_X, y + 0.04, COL_BW, 0.3, MSO_ANCHOR.MIDDLE)
-        p = tf.paragraphs[0]
-        para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
-        runs(p, f"☞ {sl.bottom}", 12.5, COL_KEY, True, key=COL_KEY)
-        y += 0.34
-    return y + 0.14
+        y += pen.lines(COL_X, y, COL_BW, ["☞ " + sl.bottom.lstrip("☞ ")])
+    if sl.footnotes:
+        y += pen.lines(COL_X, y, COL_BW, sl.footnotes)
+    return y - y0
+
+
+def _col_template_page(prs, spec: Spec):
+    """양식 1쪽에서 배너 그림과 제목만 남긴다. 반환: (쪽, 레이아웃, 본문 시작 y)."""
+    drop_slides(prs, {0})
+    first = prs.slides[0]
+    layout = first.slide_layout
+    pics = [sh for sh in first.shapes if sh.shape_type == 13 and sh.top < I(0.3) and sh.width > I(5)]
+    banner_b = max((sh.top + sh.height for sh in pics), default=I(0.55)) / 914400
+    texts = [sh for sh in first.shapes if sh.has_text_frame and sh.text_frame.text.strip()
+             and sh.top < I(banner_b) and sh.width > I(3)]
+    title = next((sh for sh in texts if sh.name == "TextBox 6"), None) or (max(texts, key=lambda sh: sh.width) if texts else None)
+    keep = {sh.shape_id for sh in pics} | ({title.shape_id} if title is not None else set())
+    for sh in list(first.shapes):
+        if sh.shape_id not in keep:
+            sh._element.getparent().remove(sh._element)
+    if title is not None:
+        set_para_text(title.text_frame.paragraphs[0], spec.meta.get("title", ""))
+        for p in title.text_frame.paragraphs[1:]:
+            p._p.getparent().remove(p._p)
+    else:
+        tf = tbox(first, 0.0, 0.08, COL_W, banner_b - 0.1, MSO_ANCHOR.MIDDLE)
+        para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.CENTER)
+        runs(tf.paragraphs[0], spec.meta.get("title", ""), 18, BLACK, True)
+    top = banner_b + 0.12
+    stamp = " | ".join(v for v in (spec.meta.get("date", ""), spec.meta.get("dept", "")) if v)
+    if stamp:
+        tf = tbox(first, 4.4, banner_b + 0.01, 3.0, 0.22)
+        para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.RIGHT)
+        runs(tf.paragraphs[0], stamp, 9, GRAY)
+        top += 0.12
+    return first, layout, top
 
 
 def render_col(spec: Spec, template: Path, out: Path):
     prs = Presentation(template)
-    drop_slides(prs, {0})
-    first = prs.slides[0]
-    layout = first.slide_layout
-    keep = {"Picture 1", "TextBox 6"}      # 상단 배너 그림, 제목
-    for sh in list(first.shapes):
-        if sh.name not in keep:
-            sh._element.getparent().remove(sh._element)
-    title_box = next((sh for sh in first.shapes if sh.name == "TextBox 6"), None)
-    if title_box is not None:
-        set_para_text(title_box.text_frame.paragraphs[0], spec.meta.get("title", ""))
-    stamp = " | ".join(v for v in (spec.meta.get("date", ""), spec.meta.get("dept", "")) if v)
-    if stamp:
-        tf = tbox(first, 4.4, 0.56, 3.0, 0.22)
-        para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.RIGHT)
-        runs(tf.paragraphs[0], stamp, 9, GRAY)
+    first, layout, top1 = _col_template_page(prs, spec)
 
-    def new_page():
-        s = prs.slides.add_slide(layout)
-        for ph in list(s.placeholders):
-            ph._element.getparent().remove(ph._element)
-        return s
-
-    s, y, num = first, COL_TOP1, 0
-    pages = 1
+    # 쪽 나누기: [새쪽]·간지에서만, 최소 배율로도 넘치면 섹션 단위로 넘긴다
+    items, num = [], 0
     for sl in spec.slides:
-        if sl.kind == "section":          # 세로 양식은 간지 대신 새 쪽에서 시작
-            if y > COL_TOPN + 0.01:
-                s, y = new_page(), COL_TOPN
-                pages += 1
-            continue
-        need = col_section_h(sl)
-        force = sl.chapter.startswith("[새쪽]")
-        if (force or y + need > COL_BOTTOM) and y > COL_TOPN + 0.01 and not (s is first and y == COL_TOP1):
-            s, y = new_page(), COL_TOPN
-            pages += 1
-        if need > COL_BOTTOM - COL_TOPN:
-            print(f"  ! '{sl.chapter}' 섹션: 한 쪽을 넘는 분량 — 줄이거나 나눌 것")
         if sl.kind == "body":
             num += 1
-        y = col_section(s, sl, y, num if sl.kind == "body" else None)
-        if sl.notes:
-            s.notes_slide.notes_text_frame.text = "\n".join(sl.notes)
+        items.append((sl, num if sl.kind == "body" else None))
+    pages: list[list] = [[]]
+    for sl, n in items:
+        if sl.kind == "section" or sl.chapter.startswith("[새쪽]"):
+            if pages[-1]:
+                pages.append([])
+            if sl.kind == "section":
+                continue
+        pages[-1].append((sl, n))
+    pages = [p for p in pages if p]
+
+    def need(pg, k, top):
+        pen = ColPen(None, k, True)
+        return sum(col_section(pen, sl, 0.0, n) for sl, n in pg) + 0.16 * k * (len(pg) - 1), COL_BOTTOM - top
+
+    fitted: list[list] = []
+    for pg in pages:
+        queue = list(pg)
+        while queue:
+            cur = []
+            top = top1 if not fitted else COL_TOPN
+            while queue:
+                cur.append(queue.pop(0))
+                h, room = need(cur, COL_SCALES[-1], top)
+                if h > room and len(cur) > 1:
+                    queue.insert(0, cur.pop())
+                    break
+            fitted.append(cur)
+
+    warns = []
+    for pno, pg in enumerate(fitted):
+        s = first if pno == 0 else prs.slides.add_slide(layout)
+        if pno:
+            for ph in list(s.placeholders):
+                ph._element.getparent().remove(ph._element)
+        top = top1 if pno == 0 else COL_TOPN
+        k = None
+        for kk in COL_SCALES:
+            h, room = need(pg, kk, top)
+            if h <= room:
+                k = kk
+                break
+        if k is None:
+            k = COL_SCALES[-1]
+            h, room = need(pg, k, top)
+            warns.append(f"{pno + 1}쪽: 약 {h - room:.2f}인치 넘침 → 문안을 줄이거나 '## [새쪽]'으로 나눌 것")
+        spare = max(0.0, room - h)
+        fill = h / room if room else 1
+        gap = 0.16 * k + (min(0.35, spare / (len(pg) - 1)) if len(pg) > 1 else 0)
+        if fill < 0.6 and len(fitted) > 1:
+            warns.append(f"{pno + 1}쪽: 쪽의 {fill:.0%}만 채움 → 앞쪽과 합치거나 장 수를 줄일 것")
+        y = top
+        pen = ColPen(s, k, False)
+        for sl, n in pg:
+            y += col_section(pen, sl, y, n) + gap
+            if sl.notes:
+                s.notes_slide.notes_text_frame.text = "\n".join(sl.notes)
+        print(f"  {pno + 1}쪽: 섹션 {len(pg)}개, 글자 배율 {k:.2f}, 채움 {min(fill, 1):.0%}")
+    for w in warns:
+        print("  ⚠", w)
+    out.parent.mkdir(parents=True, exist_ok=True)
     prs.save(out)
-    return pages
+    return len(fitted)
 
 
 # ── 실행 ───────────────────────────────────────────────────────────────
@@ -624,10 +798,11 @@ def main():
     ap.add_argument("--check", action="store_true", help="양식 점검만 수행")
     args = ap.parse_args()
 
-    spec = parse_spec(args.spec.read_text(encoding="utf-8-sig"))
+    raw = args.spec.read_text(encoding="utf-8-sig")
+    spec = parse_spec(raw)
     if not spec.slides:
         sys.exit("장표가 없습니다. '## 장 제목'으로 장표를 시작하세요.")
-    msgs = check(spec)
+    msgs = lint_text(raw) + check(spec)
     if args.check:
         print("\n".join(msgs) if msgs else "점검 통과: 지적 사항 없음")
         return

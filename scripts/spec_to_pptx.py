@@ -604,7 +604,9 @@ def main():
     spec = parse_spec(src_text)
     if not spec.slides:
         sys.exit("장표가 없습니다. '## 장 제목'으로 장표를 시작하세요.")
-    msgs = check(spec)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from spec_lint import lint_text
+    msgs = lint_text(src_text) + check(spec)
     if args.check:
         print("\n".join(msgs) if msgs else "점검 통과: 지적 사항 없음")
         return
