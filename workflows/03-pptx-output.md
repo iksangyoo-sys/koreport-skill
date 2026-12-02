@@ -72,7 +72,7 @@ python "<RM_DIR>/scripts/spec_to_pptx.py" "<project>/report_spec.md" -o "<projec
 
 ## T3 — 전체 PPT Master
 
-- 결과 PPTX는 전달 전에 반드시 `finalize_pptx.py`로 최종 처리하고 `--check` 통과를 확인한다(표 글 왼쪽·숫자 오른쪽, 머리 행 #E0E0E0, 선 #A6A6A6 1pt/0.25pt).
+- 결과 PPTX는 전달 전에 반드시 `finalize_pptx.py`로 최종 처리하고 `--check` 통과를 확인한다(표 글 왼쪽·숫자 오른쪽, 머리 행 #E0E0E0, 선 #A6A6A6 1pt/0.25pt, 도형 안 글은 도형 자체로·도형 선 맨 위·상자 폭은 내용에 맞춤).
 
 - PPT Master의 Default 또는 Quick 경로로 실행하되, 소스로 `report_spec.md`를 주고 "문안(헤드라인·본문·수치)은 확정본이므로 바꾸지 말 것, 장 수·순서 동일"을 요구사항으로 명시한다. 전략 단계가 문안을 다시 짜지 않게 한다.
 - Default 경로의 Stage-1 확인 게이트는 PPT Master 규칙대로 사용자 확인을 받는다.

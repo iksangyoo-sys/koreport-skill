@@ -20,6 +20,7 @@ from __future__ import annotations
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 
+import copy
 import re
 
 NUM_CELL = re.compile(r"^[\s△▲▼↑↓+\-−~]?[\d,.]+\s*(%p?|점|억|천|만|원|명|건|개|시간|hr|h|일|회|배|社|개사|차수|%p)?[\s↑↓]*$")
@@ -105,7 +106,123 @@ def _shape(sh):
     _set_ln(ln, INNER if is_connector else OUTER)
 
 
+# ── 도형 안 글: 도형 자체를 텍스트 상자로 / 도형 선은 항상 맨 위 ─────────────
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+EMU_IN = 914400
+
+
+def _xywh(el):
+    off = el.find(f"{P}spPr/{A}xfrm/{A}off")
+    ext = el.find(f"{P}spPr/{A}xfrm/{A}ext")
+    if off is None or ext is None:
+        return None
+    x, y = int(off.get("x")), int(off.get("y"))
+    return x, y, x + int(ext.get("cx")), y + int(ext.get("cy"))
+
+
+def _is_textbox(el) -> bool:
+    c = el.find(f"{P}nvSpPr/{P}cNvSpPr")
+    return c is not None and c.get("txBox") == "1"
+
+
+def _text(el) -> str:
+    return "".join(t.text or "" for t in el.iter(f"{A}t")).strip()
+
+
+def _visible(spPr, tag) -> bool:
+    if tag == "ln":
+        ln = spPr.find(f"{A}ln")
+        return ln is not None and ln.find(f"{A}noFill") is None and ln.get("w") != "0"
+    return any(spPr.find(f"{A}{t}") is not None for t in ("solidFill", "pattFill", "gradFill", "blipFill"))
+
+
+def _is_container(el) -> bool:
+    """글을 담을 수 있는 도형: 선이나 채우기가 보이는 사각형류이고 아직 글이 없음."""
+    if el.tag != f"{P}sp" or _is_textbox(el) or el.find(f"{P}nvSpPr/{P}nvPr/{P}ph") is not None:
+        return False
+    spPr = el.find(f"{P}spPr")
+    geom = spPr.find(f"{A}prstGeom") if spPr is not None else None
+    if geom is None or geom.get("prst") not in ("rect", "roundRect", "snip1Rect", "round2SameRect"):
+        return False
+    return (_visible(spPr, "ln") or _visible(spPr, "fill")) and not _text(el)
+
+
+def _inside(inner, outer, tol=int(0.03 * EMU_IN)) -> bool:
+    return inner[0] >= outer[0] - tol and inner[1] >= outer[1] - tol and inner[2] <= outer[2] + tol and inner[3] <= outer[3] + tol
+
+
+def merge_text_into_shapes(slide):
+    """도형 안에 따로 놓인 텍스트 상자의 글을 도형 자체의 글로 옮기고 텍스트 상자를 지운다.
+    안에 든 텍스트 상자들이 같은 왼쪽 위치에 위아래로 쌓여 있을 때만 합친다(아니면 점검기가 보고)."""
+    tree = slide.shapes._spTree
+    els = [e for e in tree if e.tag == f"{P}sp"]
+    for box in els:
+        if not _is_container(box):
+            continue
+        bb = _xywh(box)
+        if bb is None:
+            continue
+        inner = []
+        for e in els:
+            if e is box or not _is_textbox(e) or not _text(e):
+                continue
+            r = _xywh(e)
+            if r and _inside(r, bb):
+                inner.append((r, e))
+        if not inner:
+            continue
+        lefts = {round(r[0] / EMU_IN, 1) for r, _ in inner}
+        if len(lefts) > 1:
+            continue
+        inner.sort(key=lambda t: t[0][1])
+        first_r, first = inner[0]
+        body = copy.deepcopy(first.find(f"{P}txBody"))
+        for _, e in inner[1:]:
+            for p_el in e.find(f"{P}txBody").findall(f"{A}p"):
+                body.append(copy.deepcopy(p_el))
+        bpr = body.find(f"{A}bodyPr")
+        if bpr is None:
+            bpr = body.makeelement(f"{A}bodyPr", {})
+            body.insert(0, bpr)
+        lI = int(bpr.get("lIns", "91440")); tI = int(bpr.get("tIns", "45720"))
+        bpr.set("lIns", str(max(0, first_r[0] - bb[0] + lI)))
+        bpr.set("tIns", str(max(0, first_r[1] - bb[1] + tI)))
+        bpr.set("rIns", str(max(45720, bb[2] - max(r[2] for r, _ in inner))))
+        bpr.set("bIns", "45720")
+        bpr.set("wrap", "square")
+        bpr.set("anchor", "t")
+        for child in list(bpr):
+            if child.tag in (f"{A}spAutoFit", f"{A}normAutofit"):
+                bpr.remove(child)
+        old = box.find(f"{P}txBody")
+        if old is not None:
+            box.remove(old)
+        box.append(body)
+        for _, e in inner:
+            tree.remove(e)
+
+
+def raise_outlines(slide):
+    """도형 선이 채우기·글 상자에 가려지지 않게, 채우기 없는 테두리 도형과 연결선을 맨 위로 올린다."""
+    tree = slide.shapes._spTree
+    top = []
+    for e in list(tree):
+        if e.tag == f"{P}cxnSp":
+            top.append(e)
+        elif e.tag == f"{P}sp" and not _is_textbox(e):
+            spPr = e.find(f"{P}spPr")
+            if spPr is not None and _visible(spPr, "ln") and not _visible(spPr, "fill"):
+                top.append(e)
+    for e in top:
+        tree.remove(e)
+        tree.append(e)
+
+
 def unify_lines(prs):
+    """최종 처리: 도형 안 글 합치기 → 선·표 규격 → 도형 선 맨 위로."""
     for slide in prs.slides:
+        merge_text_into_shapes(slide)
         for sh in slide.shapes:
             _shape(sh)
+        raise_outlines(slide)

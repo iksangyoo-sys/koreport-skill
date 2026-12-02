@@ -271,8 +271,9 @@ def row_draw_lines(s, x, y, w, lines, scale):
 def row_draw_block(s, blk: Block, x, y, w, scale):
     y0 = y
     inner_x, inner_w = x, w
-    if blk.title:  # 표 제목은 음영 도형 없이 '【 제목 】' 글자로만
-        tf = tbox(s, x, y, w, 0.34, MSO_ANCHOR.MIDDLE)
+    if blk.title:  # 표 제목은 음영 도형 없이 '【 제목 】' 글자로만 (박스 안이면 본문과 같은 왼쪽 위치 → 도형 글로 합쳐짐)
+        tx = x + 0.12 if not blk.table else x
+        tf = tbox(s, tx, y + (0.06 if not blk.table else 0), w - (tx - x), 0.34, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
         para_fmt(p, 1.0)
         runs(p, f"【 {blk.title.strip('【】 ')} 】", 12.5 * scale, NAVY, True, key=NAVY)
@@ -601,10 +602,25 @@ class ColPen:
         h = sum(v[2] for v in heights) + 0.06
         if self.measure:
             return h + 0.08
-        outline_box(self.s, x, y, w, h).line.color.rgb = RGBColor(0x7F, 0x7F, 0x7F)
-        yy = y + 0.03
+        # 문장이 짧으면 오른쪽 공백이 남지 않게 상자 폭을 가장 긴 줄에 맞춘다(행마다 같은 폭)
+        longest = max((text_w(col_line(t)[0], col_line(t)[1] * k) * 1.08 for _, ls, _ in heights for t in ls), default=tw)
+        w = max(w * 0.4, min(w, lw + 0.2 + longest + 0.3))
+        # 행마다 테두리 도형 하나: 글은 그 도형 자체의 글(왼쪽 여백 = 라벨 칸), 라벨 칸은 채운 도형
+        yy = y
         for n, (lab, lines, rh) in enumerate(heights):
-            b = self.s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(x + 0.06), I(yy + 0.04), I(lw), I(rh - 0.08))
+            rh = rh + (0.06 if n == len(heights) - 1 else 0)
+            row = outline_box(self.s, x, yy, w, rh)
+            rtf = row.text_frame
+            rtf.word_wrap = True
+            rtf.vertical_anchor = MSO_ANCHOR.MIDDLE
+            rtf.margin_left, rtf.margin_right = I(lw + 0.2), I(0.08)
+            rtf.margin_top = rtf.margin_bottom = I(0.04)
+            for i, t in enumerate(lines):
+                tt, sz, bb, cc, _, hang, bf = col_line(t)
+                p = rtf.paragraphs[0] if i == 0 else rtf.add_paragraph()
+                para_fmt(p, 1.1, 0 if i == 0 else 2 * k, hang=hang if hang else 0.0, left=0.0)
+                runs(p, tt, sz * k, cc, bb, key=COL_KEY)
+            b = self.s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(x + 0.06), I(yy + 0.05), I(lw), I(rh - 0.1))
             _drop_style(b)
             b.fill.solid()
             b.fill.fore_color.rgb = RGBColor(0xEE, 0xEE, 0xEE)
@@ -616,18 +632,6 @@ class ColPen:
             p = tf.paragraphs[0]
             para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
             runs(p, lab, (11 if text_w(lab, 11 * k) < lw - 0.1 else 9.5) * k, BLACK, True)
-            tf2 = tbox(self.s, x + lw + 0.14, yy + 0.04, tw, rh - 0.08, MSO_ANCHOR.MIDDLE)
-            for i, t in enumerate(lines):
-                tt, sz, bb, cc, _, hang, bf = col_line(t)
-                p = tf2.paragraphs[0] if i == 0 else tf2.add_paragraph()
-                para_fmt(p, 1.1, 0 if i == 0 else 2 * k, hang=hang if hang else 0.0, left=0.0)
-                runs(p, tt, sz * k, cc, bb, key=COL_KEY)
-            if n < len(heights) - 1:
-                ln = self.s.shapes.add_connector(1, I(x + 0.06), I(yy + rh), I(x + w - 0.06), I(yy + rh))
-                _drop_style(ln)
-                ln.line.color.rgb = RGBColor(0xA6, 0xA6, 0xA6)
-                ln.line.width = Pt(0.5)
-                etree.SubElement(ln.line._get_or_add_ln(), qn("a:prstDash"), val="sysDot")
             yy += rh
         return h + 0.08
 

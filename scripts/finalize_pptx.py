@@ -247,6 +247,51 @@ def check_orphans(prs) -> list[str]:
     return msgs
 
 
+def check_shapes(prs) -> list[str]:
+    """도형 안 별도 텍스트 상자, 글이 짧아 오른쪽이 크게 빈 도형, 선이 채우기에 가려진 도형을 찾는다."""
+    from line_style import A, P, _is_container, _is_textbox, _inside, _text, _visible, _xywh
+    msgs = []
+    for sno, slide in enumerate(prs.slides, 1):
+        tree = slide.shapes._spTree
+        els = [e for e in tree if e.tag in (f"{P}sp", f"{P}graphicFrame", f"{P}cxnSp")]
+        frames = []
+        for i, e in enumerate(els):
+            if e.tag != f"{P}sp" or _is_textbox(e):
+                continue
+            spPr = e.find(f"{P}spPr")
+            if spPr is None or not (_visible(spPr, "ln") or _visible(spPr, "fill")):
+                continue
+            r = _xywh(e)
+            if r:
+                frames.append((i, e, r))
+        for i, e, r in frames:
+            inner = [x for x in els if x is not e and x.tag == f"{P}sp" and _is_textbox(x) and _text(x)
+                     and _xywh(x) and _inside(_xywh(x), r)]
+            if inner:
+                msgs.append(f"{sno}쪽: 도형 안에 별도 텍스트 상자 {len(inner)}개 — 도형 자체에 글을 넣을 것(finalize 처리로 합쳐지지 않는 배치)")
+            spPr = e.find(f"{P}spPr")
+            if _visible(spPr, "ln") and not _visible(spPr, "fill"):
+                later_fill = [x for x in els[i + 1:] if x.tag == f"{P}sp" and x.find(f"{P}spPr") is not None
+                              and _visible(x.find(f"{P}spPr"), "fill") and _xywh(x)
+                              and _xywh(x)[1] <= r[1] + 9144 and _xywh(x)[3] >= r[1] and _xywh(x)[0] < r[2] and _xywh(x)[2] > r[0]]
+                if later_fill:
+                    msgs.append(f"{sno}쪽: 테두리 위에 채운 도형이 겹쳐 선이 가려짐 — 도형 선을 맨 위로")
+            # 글이 든 테두리 도형: 가장 긴 줄이 도형 폭의 55% 미만이면 오른쪽 공백
+            if _text(e) and _visible(spPr, "ln") and (r[2] - r[0]) / EMU > 3.0:
+                bpr = e.find(f"{P}txBody/{A}bodyPr")
+                lI = int(bpr.get("lIns", "91440")) if bpr is not None else 91440
+                rI = int(bpr.get("rIns", "91440")) if bpr is not None else 91440
+                avail = ((r[2] - r[0]) - lI - rI) / EMU
+                longest = 0.0
+                for p_el in e.iter(f"{A}p"):
+                    t = "".join(x.text or "" for x in p_el.iter(f"{A}t"))
+                    sz = next((int(rp.get("sz")) / 100 for rp in p_el.iter(f"{A}rPr") if rp.get("sz")), 12)
+                    longest = max(longest, sum(1.0 if ord(c) > 0x2E80 else 0.55 for c in t) * sz / 72)
+                if avail > 0 and longest / avail < 0.55:
+                    msgs.append(f"{sno}쪽: 상자 글이 짧아 오른쪽이 {1 - longest / avail:.0%} 빔 — 상자 폭을 줄이거나 문장을 보강할 것: '{_text(e)[:16]}…'")
+    return msgs
+
+
 def main():
     ap = argparse.ArgumentParser(description="완성 PPTX에 회사 양식 공통 규칙(표 정렬·머리 행 색·선 규격)을 적용·점검")
     ap.add_argument("pptx", type=Path)
@@ -258,6 +303,7 @@ def main():
         msgs = check(prs)
         margins = check_margins(prs)
         orphans = check_orphans(prs)
+        shapes_msgs = check_shapes(prs)
         if msgs:
             print(f"표·선 규칙 위반 {len(msgs)}곳 (python finalize_pptx.py 로 고칠 수 있음)")
             print("\n".join("  - " + m for m in msgs[:40]))
@@ -267,9 +313,12 @@ def main():
         if orphans:
             print(f"1~2단어 줄바꿈 {len(orphans)}곳 (문장을 줄여 1줄로 — 글자 크기를 줄이지 말 것)")
             print("\n".join("  - " + m for m in orphans[:40]))
-        if msgs or margins or orphans:
+        if shapes_msgs:
+            print(f"도형 규칙 위반 {len(shapes_msgs)}곳")
+            print("\n".join("  - " + m for m in shapes_msgs[:40]))
+        if msgs or margins or orphans or shapes_msgs:
             sys.exit(1)
-        print(f"점검 통과: 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음")
+        print(f"점검 통과: 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선·상자 폭")
         return
     unify_lines(prs)
     out = a.out or a.pptx

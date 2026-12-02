@@ -308,8 +308,8 @@ def lh(size: float, spacing: float = 1.2) -> float:
     return size * spacing * 1.2 / 72
 
 
-TEXT_SIZE = {"bullet": 12.5, "sub": 12, "arrow": 12, "small": 10.5, "plain": 12.5}
-TEXT_HANG = {"bullet": 0.16, "sub": 0.3, "arrow": 0.16, "small": 0.0, "plain": 0.0}
+TEXT_SIZE = {"bullet": 12.5, "sub": 12, "arrow": 12, "small": 10.5, "plain": 12.5, "label": 11.5}
+TEXT_HANG = {"bullet": 0.16, "sub": 0.3, "arrow": 0.16, "small": 0.0, "plain": 0.0, "label": 0.0}
 
 
 def col_width_weights(rows, size):
@@ -645,7 +645,11 @@ def draw_col(s, items, x, y, width, height, k):
             p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
             size = TEXT_SIZE[t.style] * k
             para_fmt(p, 1.15, 0 if i == 0 else 3, hang=TEXT_HANG[t.style])
-            runs(p, t.text, size, GRAY if t.style == "small" else BLACK)
+            if t.style == "label":   # 【 제목 】 글자 — 같은 글 흐름 안의 한 문단(별도 상자 없음)
+                runs(p, f"【 {t.text.strip()} 】", size, NAVY, True)
+                p.space_after = Pt(4)
+            else:
+                runs(p, t.text, size, GRAY if t.style == "small" else BLACK)
         yy += sum(item_h(t, inner, k) for t in run_text)
         run_text.clear()
         return yy
@@ -653,6 +657,8 @@ def draw_col(s, items, x, y, width, height, k):
     for it in items:
         if it.kind == "circle":
             continue
+        if it.kind == "label":
+            it = Item("text", it.text, style="label")
         if it.kind == "text":
             run_text.append(it)
             continue
@@ -687,6 +693,19 @@ def draw_bar(s, text, no, y, k):
     return y + h + 0.04
 
 
+def fit_box_width(items, k) -> float:
+    """박스 안 가장 긴 줄에 맞춘 박스 폭(오른쪽에 큰 공백이 남지 않게). 본문 폭의 30%~100%."""
+    circ = any(it.kind == "circle" for it in items)
+    longest = 0.0
+    for it in items:
+        if it.kind == "text":
+            longest = max(longest, text_w(it.text, TEXT_SIZE[it.style] * k) * 1.08 + TEXT_HANG[it.style])
+        elif it.kind == "label":
+            longest = max(longest, text_w(f"【 {it.text} 】", 11.5 * k) * 1.08)
+    need = longest + (0.66 * min(k, 1.15) + 0.3 if circ else 0) + 0.45
+    return max(BW * 0.3, min(BW, need))
+
+
 def draw_section(s, sec: Section, y, k, extra, bar_no=0):
     if sec.bar:
         return draw_bar(s, sec.bar, bar_no, y, k)
@@ -716,16 +735,18 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
         bh = body_h(sec, k) + extra
         widths = col_widths(sec)
         if has_box(sec):
-            outline_box(s, BX, y, BW, bh)
-            xs = [BX + 0.1]
-            if len(sec.cols) > 1:
-                lw = BW * split_ratio(sec)
-                dashed_v(s, BX + lw, y + 0.1, y + bh - 0.1)
-                xs.append(BX + lw + 0.1)
-            for c, x, w in zip(sec.cols, xs, widths):
-                # 왼쪽 단의 라벨 바는 박스 위 가장자리에 붙인다(견본)
-                top_pad = 0.1
-                draw_col(s, c, x, y + top_pad, w, bh - top_pad - 0.1, k)
+            # 박스 = 도형 하나. 글은 별도 텍스트 상자가 아니라 마지막 단계(line_style)에서 도형 자체의 글로 옮겨진다.
+            if len(sec.cols) > 1:   # 좌우 = 같은 크기의 도형 두 개(점선 대신 간격)
+                gap = 0.2
+                bw = (BW - gap) / 2
+                for ci, c in enumerate(sec.cols):
+                    bx = BX + ci * (bw + gap)
+                    outline_box(s, bx, y, bw, bh)
+                    draw_col(s, c, bx + 0.12, y + 0.12, bw - 0.24, bh - 0.22, k)
+            else:
+                bw = fit_box_width(sec.cols[0], k)   # 문장이 짧으면 오른쪽 공백 없이 상자 폭을 줄인다
+                outline_box(s, BX, y, bw, bh)
+                draw_col(s, sec.cols[0], BX + 0.12, y + 0.12, bw - 0.24, bh - 0.22, k)
         else:  # 박스 없이: 표·도표는 원래 모양 그대로, 좌우 단이면 가운데 점선만
             xs = [BX + 0.1]
             if len(sec.cols) > 1:
