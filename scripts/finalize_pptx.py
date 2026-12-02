@@ -6,7 +6,8 @@ koreport-skill — 완성 PPTX 최종 처리·점검 (모든 장표가 전달 �
 — PPT Master 결과, merge_slides.py 병합본, python-pptx로 직접 만든 표, 사용자가 준 기존 파일 —
 는 반드시 이 스크립트를 실행한 뒤 전달한다.
 
-점검(--check)에는 슬라이드 상하좌우 여백 균형도 들어 있다(처리는 하지 않음 → 문안·배치를 고쳐 다시 렌더링).
+점검(--check)에는 슬라이드 상하좌우 여백 균형, 1~2단어 때문에 줄이 바뀌는 문장(고아 줄)도 들어 있다
+(처리는 하지 않음 → 문안을 고쳐 다시 렌더링).
 
 처리(회사 양식 공통 규칙):
   - 표 머리 행 = 가운데, #E0E0E0 / 본문 = 모든 열의 글 왼쪽, 숫자 오른쪽 (예외 없음)
@@ -185,6 +186,67 @@ def check_margins(prs) -> list[str]:
     return msgs
 
 
+def _cw(ch: str) -> float:
+    o = ord(ch)
+    if ch == " ":
+        return 0.3
+    return 1.0 if (o >= 0x1100 and not 0x2000 <= o <= 0x206F) else 0.56
+
+
+def _wrap_last(text: str, size: float, width: float):
+    """단어 단위로 줄을 나눠 (줄 수, 마지막 줄 단어 수, 마지막 줄 폭 비율)을 돌려준다."""
+    if width <= 0.3:
+        return 1, 0, 1.0
+    width = width / 1.06   # 실제 렌더링(자간·굵은 글씨)은 추정보다 약 6% 넓다 — 줄이 꽉 찬 문장도 넘침 위험으로 본다
+    words = text.split()
+    lines, cur, cur_w = 1, [], 0.0
+    sp = 0.3 * size / 72
+    for w in words:
+        ww = sum(_cw(c) for c in w) * size / 72
+        add = ww + (sp if cur else 0)
+        if cur and cur_w + add > width:
+            lines += 1
+            cur, cur_w = [w], ww
+        else:
+            cur.append(w)
+            cur_w += add
+    return lines, len(cur), cur_w / width
+
+
+def _para_size(p, default=12.0):
+    return next((r.font.size.pt for r in p.runs if r.font.size), default)
+
+
+def check_orphans(prs) -> list[str]:
+    """1~2단어 때문에 줄이 바뀌는 문장(마지막 줄에 1~2단어만 남음)을 찾는다."""
+    msgs = []
+
+    def frame_paras(tf, width, where):
+        ml = (tf.margin_left or 91440) / EMU
+        mr = (tf.margin_right or 91440) / EMU
+        for p in tf.paragraphs:
+            t = "".join(r.text for r in p.runs).strip()
+            if len(t) < 6:
+                continue
+            pPr = p._p.pPr
+            marL = int(pPr.get("marL", "0")) / EMU if pPr is not None else 0.0
+            avail = width - ml - mr - marL
+            n, last_words, ratio = _wrap_last(t, _para_size(p), avail)
+            if n >= 2 and last_words <= 2 and ratio < 0.3:
+                msgs.append(f"{where}: '{t[:24]}…' 마지막 줄에 {last_words}단어만 넘어감 → 1줄이 되게 문장을 줄일 것")
+
+    for sno, slide in enumerate(prs.slides, 1):
+        for sh in _flat(slide.shapes):
+            if getattr(sh, "has_table", False) and sh.has_table:
+                tbl = sh.table
+                for i, row in enumerate(tbl.rows):
+                    for j, cell in enumerate(row.cells):
+                        frame_paras(cell.text_frame, tbl.columns[j].width / EMU, f"{sno}쪽 표 {i + 1}행 {j + 1}열")
+            elif sh.has_text_frame and sh.width and sh.text_frame.word_wrap is not False and not sh.is_placeholder:
+                frame_paras(sh.text_frame, sh.width / EMU, f"{sno}쪽")
+    return msgs
+
+
 def main():
     ap = argparse.ArgumentParser(description="완성 PPTX에 회사 양식 공통 규칙(표 정렬·머리 행 색·선 규격)을 적용·점검")
     ap.add_argument("pptx", type=Path)
@@ -195,15 +257,19 @@ def main():
     if a.check:
         msgs = check(prs)
         margins = check_margins(prs)
+        orphans = check_orphans(prs)
         if msgs:
             print(f"표·선 규칙 위반 {len(msgs)}곳 (python finalize_pptx.py 로 고칠 수 있음)")
             print("\n".join("  - " + m for m in msgs[:40]))
         if margins:
             print(f"여백 균형 위반 {len(margins)}곳 (문안·배치를 고쳐 다시 렌더링)")
             print("\n".join("  - " + m for m in margins))
-        if msgs or margins:
+        if orphans:
+            print(f"1~2단어 줄바꿈 {len(orphans)}곳 (문장을 줄여 1줄로 — 글자 크기를 줄이지 말 것)")
+            print("\n".join("  - " + m for m in orphans[:40]))
+        if msgs or margins or orphans:
             sys.exit(1)
-        print(f"점검 통과: 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형")
+        print(f"점검 통과: 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음")
         return
     unify_lines(prs)
     out = a.out or a.pptx
