@@ -334,7 +334,7 @@ def row_body(prs, layout, sl: Slide, page: str):
     body_bottom = ROW_H - 0.25 - bottom_h - foot_h
     # 도표·도형 옆에는 같은 패턴만: 좌우 단에 표가 있는 단과 없는 단이 섞이면 위아래로 쌓는다
     if len(sl.columns) > 1:
-        kinds = {any(b.table for b in col) for col in sl.columns}
+        kinds = {(any(b.table for b in col), any(b.title for b in col)) for col in sl.columns}  # 표·【제목】 패턴
         if len(kinds) > 1:
             print(f"  ⚠ '{sl.chapter}': 좌우 단의 모양이 달라 위아래로 쌓음(표 옆에 다른 도형 금지)")
             sl.columns = [[b for col in sl.columns for b in col]]

@@ -11,6 +11,7 @@ koreport-skill — 문안(report_spec.md / onepage_spec.md / notice_spec.md) '�
   4. 핵심 결과를 각주로 숨김   '* … 입니다.'처럼 수치가 든 완결 문장을 각주(*)·※에 씀
   5. 헤드라인·☞·따옴표 중복    같은 문장을 묶음 문장, ☞, 하단 따옴표에 되풀이
   6. 빈 표 칸                  표 본문에 빈 칸
+  10. 묶고–풀기 위반           묶음 문장(헤드라인)에 없는 키워드의 덩어리(좌우 단·【제목】·라벨 줄)
   9. 좌우 단 모양 불일치      표 옆에 원형 라벨·문장 등 다른 모양, '||60' 같은 비율 지정
   8. 하단 따옴표 문장        장 맨 아래 "…" 문장(결론처럼 보여 쓰지 않음)
   7. 원형 라벨·라벨 바 남발    의미 없는 1~2글자 원형 라벨, 라벨이 장마다 4개 초과
@@ -118,29 +119,33 @@ def lint_text(text: str) -> list[str]:
     for k, c in nums.items():
         if c >= 3:
             msgs.append(f"[전체] 수치 '{k}'를 본문에서 {c}번 반복 — 표나 한 문장에만 두고 나머지는 해석으로 바꿀 것")
-    return msgs + lint_side_by_side(body)
+    return msgs + lint_side_by_side(body) + lint_bundle(body)
 
 
 def lint_side_by_side(text: str) -> list[str]:
     """'||' 좌우 단 규칙: 표 옆에는 표만, 원형 라벨·문장 옆에는 같은 모양만, 폭은 같게(50:50)."""
     msgs, cols, start = [], None, 0
+    report_mode = bool(re.search(r"(?m)^\s*HL:", text))
+    resets = ("## ", "### ", "[새쪽]", "▣") if report_mode else ("❍", "■", "○", "□", "## ", "### ", "[새쪽]", "▣")
 
     def kind(lines):
+        """단의 패턴: 【제목】 유무 + 표/원형 라벨/문장. 좌우는 이 패턴이 똑같아야 한다."""
+        head = "【제목】+" if any(l.startswith("【") for l in lines) else ""
         if any(l.startswith("|") for l in lines):
-            return "표"
+            return head + "표"
         if any(l.startswith("((") for l in lines):
-            return "원형 라벨+문장"
-        return "문장"
+            return head + "원형 라벨+문장"
+        return head + "문장"
 
     def close(n):
         if cols and len(cols) > 1:
             ks = [kind(c) for c in cols if c]
             if len(set(ks)) > 1:
-                msgs.append(f"줄 {start}: 좌우 단 모양이 다름({' / '.join(ks)}) — 도표·도형 옆에는 같은 패턴·같은 크기만. 위아래로 나누거나 같은 모양으로")
+                msgs.append(f"줄 {start}: 좌우 단 패턴이 다름({' / '.join(ks)}) — 좌우는 똑같은 패턴·같은 크기만(한쪽에만 【제목】·표·원형 라벨 금지). 위아래로 나누거나 같은 패턴으로")
 
     for n, raw in enumerate(text.splitlines(), 1):
         t = raw.strip()
-        if t.startswith(("❍", "■", "○", "□", "## ", "### ", "[새쪽]", "▣")):
+        if t.startswith(resets):
             close(n); cols, start = [[]], n
             continue
         if cols is None:
@@ -150,9 +155,86 @@ def lint_side_by_side(text: str) -> list[str]:
             if m.group(1):
                 msgs.append(f"줄 {n}: '||{m.group(1)}' 비율 지정 — 나란히 두는 도표·도형은 같은 크기(50:50)로")
             cols.append([]); continue
-        if t and not t.startswith(("☞", "*", "※", "\"", "“")):
+        if t and not t.startswith(("☞", "*", "※", "\"", "“", "HL:", "SUB:", "NOTE:")):
             cols[-1].append(t)
     close(0)
+    return msgs
+
+
+# ── 묶고–풀기: 본문 덩어리가 묶음 문장(헤드라인)의 키워드를 푸는지 ──────────
+_JOSA = re.compile(r"(으로써|으로서|에서는|에게서|으로|에서|에게|까지|부터|보다|처럼|하고|이며|이고|은|는|이|가|을|를|과|와|의|에|로|도|만|께)$")
+_STOP = {"및", "등", "통해", "위해", "대한", "관련", "구분", "항목", "내용", "결과", "현황", "기타", "주요", "전체"}
+
+
+def _tokens(t: str) -> set[str]:
+    t = re.sub(r"\*\*|__|\(\(|\)\)|【|】|[|/]", " ", t)
+    out = set()
+    for w in re.findall(r"[가-힣A-Za-z0-9]+", t):
+        w = _JOSA.sub("", w) if len(w) > 2 else w
+        if len(w) >= 2 and w not in _STOP and not w.isdigit():
+            out.add(w)
+    return out
+
+
+def _covered(tok: str, head: set[str], head_raw: str) -> bool:
+    return tok in head_raw or any(tok in h or h in tok for h in head if len(h) >= 2)
+
+
+def lint_bundle(text: str) -> list[str]:
+    """묶고–풀기 점검(koreport 05): 묶음 문장(❍·HL)이 묶은 키워드 밖의 좌우 단을 찾는다.
+    '||'로 나눈 단마다 그 단의 【제목】·원형 라벨·'라벨 :' 키워드의 절반 이상이 묶음 문장에 있어야 한다.
+    없으면 그 단은 다른 논점이므로 별도 묶음(❍)으로 나누거나 묶음 문장을 고친다.
+    (단 하나짜리 묶음의 라벨·VOC 분류는 헤드라인을 푸는 속성이 많아 기계 점검하지 않는다 → 대조표로 확인)"""
+    msgs = []
+    head_raw, head, blocks = "", set(), []   # blocks: [시작 줄, 제목, 라벨들]
+
+    def close():
+        if len(blocks) < 2:
+            return
+        for n, title, labels in blocks:
+            keys = _tokens(title) | set().union(*[_tokens(l) for l in labels]) if (title or labels) else set()
+            if not keys or not head:
+                continue
+            hit = [k for k in keys if _covered(k, head, head_raw)]
+            if len(hit) * 2 < len(keys):
+                miss = ", ".join(sorted(k for k in keys if k not in hit)[:4])
+                what = f"좌우 단 【{title}】" if title else "좌우 단"
+                msgs.append(f"줄 {n}: {what}의 키워드({miss})가 묶음 문장에 없음 — 묶고–풀기 위반. "
+                            f"별도 묶음(❍)으로 분리하거나 묶음 문장에 그 키워드를 넣을 것")
+
+    report_mode = bool(re.search(r"(?m)^\s*HL:", text))   # report_spec: 묶음 = HL, ❍는 본문
+    heads = ("HL:",) if report_mode else ("❍", "■", "○", "□")
+    for n, raw in enumerate(text.splitlines(), 1):
+        t = raw.strip()
+        if report_mode and t.startswith(("❍", "■", "○", "□")) and blocks:
+            m0 = re.match(r"^.\s*([^:：]{1,14}?)\s*[:：]", t)
+            if m0:
+                blocks[-1][2].append(m0.group(1))
+            continue
+        if t.startswith(heads):
+            close()
+            raw_h = t.replace("HL:", "")[1:] if not t.startswith("HL:") else t[3:]
+            head_raw = re.sub(r"\*\*|__", "", raw_h)
+            head, blocks = _tokens(raw_h), [[n, "", []]]
+            continue
+        if t.startswith(("## ", "### ", "[새쪽]", "▣")):
+            close(); head, head_raw, blocks = set(), "", []
+            continue
+        if not blocks:
+            continue
+        if re.fullmatch(r"\|\|\s*\d*", t):
+            blocks.append([n + 1, "", []]); continue
+        if t.startswith("【") and t.endswith("】"):
+            blocks[-1][1] = (blocks[-1][1] + " " + t.strip("【】 ")).strip()
+            continue
+        mc = re.fullmatch(r"\(\((.+?)(?:\|\w+)?\)\)", t)
+        if mc:
+            blocks[-1][2].append(mc.group(1).replace("/", " "))
+            continue
+        m = re.match(r"^[•\-]\s*(?:__|\*\*)?([^:：_*]{1,14}?)(?:__|\*\*)?\s*[:：]", t)
+        if m:
+            blocks[-1][2].append(m.group(1))
+    close()
     return msgs
 
 

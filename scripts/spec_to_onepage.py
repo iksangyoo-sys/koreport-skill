@@ -249,11 +249,12 @@ def parse(path: Path):
 
 
 def col_kind(items) -> str:
-    """단의 모양: 표가 있으면 'table', 원형 라벨이 있으면 'circle', 나머지는 'text'."""
+    """단의 패턴: 【제목】 유무 + 표/원형 라벨/문장. 좌우는 이 패턴이 똑같아야 나란히 둔다."""
     kinds = {it.kind for it in items}
+    head = "label+" if "label" in kinds else ""
     if "table" in kinds:
-        return "table"
-    return "circle" if "circle" in kinds else "text"
+        return head + "table"
+    return head + ("circle" if "circle" in kinds else "text")
 
 
 def side_by_side_rule(sections):
@@ -264,7 +265,7 @@ def side_by_side_rule(sections):
     for sec in sections:
         cols = [c for c in sec.cols if c]
         if len(cols) > 1 and len({col_kind(c) for c in cols}) > 1:
-            print(f"  ⚠ '{sec.heading[:20]}': 좌우 단의 모양이 달라 위아래로 쌓음(표 옆에 다른 도형 금지)")
+            print(f"  ⚠ '{sec.heading[:20]}': 좌우 단의 패턴이 달라 위아래로 쌓음(좌우는 똑같은 패턴만)")
             first = Section(heading=sec.heading, notes=sec.notes, cols=[cols[0]], leads=sec.leads)
             out.append(first)
             for c in cols[1:]:
