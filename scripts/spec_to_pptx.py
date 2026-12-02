@@ -615,6 +615,8 @@ def main():
     if args.check:
         print("\n".join(msgs) if msgs else "점검 통과: 지적 사항 없음")
         return
+    from spec_lint import gate
+    gate(msgs)
     if args.extract_visual:
         brief = extract_visual(spec, src_text)
         if not brief:

@@ -806,6 +806,8 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
         print(f"  문안 점검: 고칠 곳 {len(lint)}개 (고친 뒤 다시 렌더링)")
         for m in lint:
             print("   -", m)
+    from spec_lint import gate
+    gate(lint)
     meta, pages, explicit = parse(spec)
     if not pages:
         sys.exit("문안에서 ❍ 묶음을 찾지 못했습니다.")

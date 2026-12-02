@@ -171,7 +171,7 @@ def _tokens(t: str) -> set[str]:
     out = set()
     for w in re.findall(r"[가-힣A-Za-z0-9]+", t):
         w = _JOSA.sub("", w) if len(w) > 2 else w
-        if len(w) >= 2 and w not in _STOP and not w.isdigit():
+        if len(w) >= 2 and w not in _STOP and not w[0].isdigit() and w not in ("만점", "평균"):
             out.add(w)
     return out
 
@@ -236,6 +236,20 @@ def lint_bundle(text: str) -> list[str]:
             blocks[-1][2].append(m.group(1))
     close()
     return msgs
+
+
+BLOCKING = ("묶고–풀기 위반", "좌우 단 패턴이 다름", "비율 지정")
+
+
+def gate(msgs: list[str]) -> None:
+    """묶고–풀기·좌우 패턴 위반은 경고가 아니라 렌더링 중단 사유다(장표를 만들지 않는다)."""
+    bad = [m for m in msgs if any(b in m for b in BLOCKING)]
+    if bad:
+        print("★ 렌더링 중단 — 묶고–풀기·좌우 패턴 위반 " + str(len(bad)) + "곳. 문안을 고친 뒤 다시 실행하세요.")
+        for m in bad:
+            print("   -", m)
+        print("   고치는 법: 묶음 문장(❍) 키워드 밖의 단은 별도 ❍ 묶음으로 분리(위아래로). 좌우 단은 【제목】·표·원형 라벨 유무까지 똑같이.")
+        sys.exit(2)
 
 
 def main():

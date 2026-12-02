@@ -292,6 +292,117 @@ def check_shapes(prs) -> list[str]:
     return msgs
 
 
+# ── 묶고–풀기·좌우 패턴 (렌더러를 거치지 않은 장표도 잡는다) ─────────────────
+HEAD_RE = re.compile(r"^\s*[❍○■□◎]\s*\S")
+BULLET_RE = re.compile(r"^[\s•▪·\-–*❍○■□◎ㆍ]+")
+
+
+def _paras(sh):
+    if not sh.has_text_frame:
+        return []
+    return [p.text.strip() for p in sh.text_frame.paragraphs if p.text.strip()]
+
+
+def _is_oval(sh) -> bool:
+    g = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom")
+    return g is not None and g.get("prst") in ("ellipse", "flowChartConnector")
+
+
+def _side_features(side):
+    """한 단의 패턴: (제목 유무, 원형 라벨 유무, 표 유무, 그림 유무) + 키워드 후보(제목·라벨·원형 글)."""
+    side = sorted(side, key=lambda t: (t[1], t[0]))
+    title, circle, table, pic = "", [], False, False
+    labels = []
+    for n, (x, y, r, b, sh) in enumerate(side):
+        if getattr(sh, "has_table", False) and sh.has_table:
+            table = True
+            continue
+        if sh.shape_type in (13,) or getattr(sh, "has_chart", False) and sh.has_chart:
+            pic = True
+            continue
+        ps = _paras(sh)
+        if not ps:
+            continue
+        if _is_oval(sh):
+            circle.append(" ".join(ps))
+            continue
+        first = ps[0]
+        filled_title = (_has_line_or_fill(sh) and sh.shape_type != 17 and len(ps) == 1
+                        and not BULLET_RE.match(first) and ":" not in first and len(first) <= 30)
+        if n == 0 and (first.startswith("【") or filled_title):
+            title = first.strip("【】 ")
+            ps = ps[1:]
+        elif first.startswith("【") and not title:
+            title = first.strip("【】 ")
+            ps = ps[1:]
+        for t in ps:
+            m = re.match(r"^([^:：]{1,14}?)\s*[:：]", BULLET_RE.sub("", t))
+            if m:
+                labels.append(m.group(1))
+    return (bool(title), bool(circle), table, pic), title, labels + circle
+
+
+def _split_sides(items):
+    """글·표·그림이 있는 도형들을 왼쪽/오른쪽 두 단으로 나눌 수 있으면 나눈다."""
+    if len(items) < 2:
+        return None
+    for cut in sorted({it[0] for it in items})[1:]:
+        L = [it for it in items if it[2] <= cut + 0.05]
+        R = [it for it in items if it[0] >= cut - 0.05]
+        if not L or not R or len(L) + len(R) != len(items):
+            continue
+        ly0, ly1 = min(i[1] for i in L), max(i[3] for i in L)
+        ry0, ry1 = min(i[1] for i in R), max(i[3] for i in R)
+        overlap = min(ly1, ry1) - max(ly0, ry0)
+        if overlap > 0.3 * min(ly1 - ly0, ry1 - ry0):
+            return L, R
+    return None
+
+
+def check_layout(prs) -> list[str]:
+    """❍ 묶음마다 그 아래 좌우 두 단을 찾아 ① 좌우 패턴이 같은지 ② 각 단의 제목·라벨이 묶음 문장 키워드인지 본다.
+    spec_lint.py와 같은 기준이지만, 완성 PPTX에서 바로 재므로 PPT Master·직접 만든 장표도 잡힌다."""
+    from spec_lint import _covered, _tokens
+    msgs = []
+    for sno, slide in enumerate(prs.slides, 1):
+        shapes = []
+        for sh in _flat(slide.shapes):
+            if sh.is_placeholder or sh.width is None or sh.left is None:
+                continue
+            x, y = sh.left / EMU, sh.top / EMU
+            shapes.append((x, y, x + sh.width / EMU, y + sh.height / EMU, sh))
+        heads = sorted([t for t in shapes if t[4].has_text_frame and HEAD_RE.match(t[4].text_frame.text)], key=lambda t: t[1])
+        for k, h in enumerate(heads):
+            top, bot = h[3] - 0.02, (heads[k + 1][1] if k + 1 < len(heads) else 99)
+            region = [t for t in shapes if t is not h and t[1] >= top and t[3] <= bot + 0.05
+                      and t not in heads
+                      and ((t[4].has_text_frame and t[4].text_frame.text.strip())
+                           or (getattr(t[4], "has_table", False) and t[4].has_table) or t[4].shape_type == 13)]
+            sides = _split_sides(region)
+            if not sides:
+                continue
+            head_raw = re.sub(r"^\s*[❍○■□◎]\s*", "", h[4].text_frame.text)
+            head = _tokens(head_raw)
+            pats = []
+            for name, side in zip(("왼쪽", "오른쪽"), sides):
+                pat, title, labels = _side_features(side)
+                pats.append(pat)
+                keys = _tokens(title) | set().union(*[_tokens(l) for l in labels]) if (title or labels) else set()
+                if keys and head:
+                    hit = [w for w in keys if _covered(w, head, head_raw)]
+                    if len(hit) * 2 < len(keys):
+                        miss = ", ".join(sorted(w for w in keys if w not in hit)[:4])
+                        what = f"【{title}】" if title else "단"
+                        msgs.append(f"{sno}쪽 '{head_raw[:20]}…' {name} {what}: 키워드({miss})가 묶음 문장에 없음 → "
+                                    f"묶고–풀기 위반. 이 단을 별도 ❍ 묶음으로 분리하거나 묶음 문장을 고칠 것")
+            if pats[0] != pats[1]:
+                nm = ("제목(【】·음영 바)", "원형 라벨", "표", "그림·차트")
+                diff = [nm[i] for i in range(4) if pats[0][i] != pats[1][i]]
+                msgs.append(f"{sno}쪽 '{head_raw[:20]}…' 좌우 패턴이 다름({', '.join(diff)}이 한쪽에만) → "
+                            f"좌우는 똑같은 패턴·같은 크기만. 위아래로 나누거나 같은 패턴으로")
+    return msgs
+
+
 def main():
     ap = argparse.ArgumentParser(description="완성 PPTX에 회사 양식 공통 규칙(표 정렬·머리 행 색·선 규격)을 적용·점검")
     ap.add_argument("pptx", type=Path)
@@ -304,6 +415,10 @@ def main():
         margins = check_margins(prs)
         orphans = check_orphans(prs)
         shapes_msgs = check_shapes(prs)
+        layout = check_layout(prs)
+        if layout:
+            print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
+            print("\n".join("  - " + m for m in layout))
         if msgs:
             print(f"표·선 규칙 위반 {len(msgs)}곳 (python finalize_pptx.py 로 고칠 수 있음)")
             print("\n".join("  - " + m for m in msgs[:40]))
@@ -316,15 +431,20 @@ def main():
         if shapes_msgs:
             print(f"도형 규칙 위반 {len(shapes_msgs)}곳")
             print("\n".join("  - " + m for m in shapes_msgs[:40]))
-        if msgs or margins or orphans or shapes_msgs:
+        if msgs or margins or orphans or shapes_msgs or layout:
             sys.exit(1)
-        print(f"점검 통과: 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선·상자 폭")
+        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선·상자 폭")
         return
     unify_lines(prs)
     out = a.out or a.pptx
     prs.save(str(out))
     left = check(Presentation(str(out)))
     print(f"최종 처리 완료: {out}" + (f"  (남은 위반 {len(left)}곳)" if left else "  (위반 0)"))
+    layout = check_layout(Presentation(str(out)))
+    if layout:   # 자동으로 고칠 수 없는 위반: 전달을 막는다
+        print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
+        print("\n".join("  - " + m for m in layout))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

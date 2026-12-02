@@ -812,6 +812,8 @@ def main():
     if args.check:
         print("\n".join(msgs) if msgs else "점검 통과: 지적 사항 없음")
         return
+    from spec_lint import gate
+    gate(msgs)
     layout = args.layout or spec.meta.get("layout", "row").strip().lower()
     if layout not in ("row", "col"):
         sys.exit("layout은 row 또는 col 입니다.")
