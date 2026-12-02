@@ -91,4 +91,4 @@ python "<RM_DIR>/scripts/spec_to_pptx.py" "<project>/report_spec.md" -o "<projec
 - 뼈대(A1) 확인 전에는 본문을 쓰지 않는다. 방향이 틀리면 전부 버려진다.
 - PPT Master 문서는 실행할 때만, 선택된 경로 파일만 읽는다(SKILL.md 규칙).
 - koreport의 큰 파일(`report-vocabulary`, `sentence-patterns`)은 검색으로 필요한 항목만 본다.
-- 결과 확인은 PPTX를 이미지로 바꿔 몇 장만 본다. 전부 보지 않는다.
+- 결과 확인은 `finalize_pptx.py --check`(표·선·상하좌우 여백 균형)를 전체에 돌리고, 이미지는 위반이 나온 장과 몇 장만 본다.

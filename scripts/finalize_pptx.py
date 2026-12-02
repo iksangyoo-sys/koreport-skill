@@ -6,6 +6,8 @@ koreport-skill — 완성 PPTX 최종 처리·점검 (모든 장표가 전달 �
 — PPT Master 결과, merge_slides.py 병합본, python-pptx로 직접 만든 표, 사용자가 준 기존 파일 —
 는 반드시 이 스크립트를 실행한 뒤 전달한다.
 
+점검(--check)에는 슬라이드 상하좌우 여백 균형도 들어 있다(처리는 하지 않음 → 문안·배치를 고쳐 다시 렌더링).
+
 처리(회사 양식 공통 규칙):
   - 표 머리 행 = 가운데, #E0E0E0 / 본문 = 모든 열의 글 왼쪽, 숫자 오른쪽 (예외 없음)
   - 모든 도표·도형 선 = #A6A6A6, 외곽 1pt, 내부 0.25pt
@@ -18,6 +20,7 @@ koreport-skill — 완성 PPTX 최종 처리·점검 (모든 장표가 전달 �
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -70,6 +73,118 @@ def check(prs) -> list[str]:
     return msgs
 
 
+EMU = 914400
+MIN_EDGE = 0.25      # 내용이 슬라이드 가장자리에 이보다 가까우면 위반(인치)
+LR_TOL = 0.3         # 좌우 여백 차이 허용(인치)
+TB_TOL = 0.6         # 위(머리 아래 빈칸)·아래 여백 차이 허용(인치)
+BOTTOM_EMPTY = 0.22  # 아래 빈 영역이 본문 영역의 이 비율을 넘으면 위반
+
+
+def _flat(shapes):
+    for sh in shapes:
+        if sh.shape_type == 6:
+            yield from _flat(sh.shapes)
+        else:
+            yield sh
+
+
+def _has_ink(sh) -> bool:
+    if getattr(sh, "has_table", False) and sh.has_table:
+        return True
+    if sh.has_text_frame and sh.text_frame.text.strip():
+        return True
+    ln = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}ln")
+    fill = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}solidFill")
+    return ln is not None or fill is not None
+
+
+def _ink_box(sh, x, y, w, h):
+    """글 상자는 상자 크기가 아니라 글이 실제로 차지하는 폭으로 잰다(가운데 정렬 전폭 상자 대비)."""
+    if not sh.has_text_frame or (getattr(sh, "has_table", False) and sh.has_table):
+        return x, y, x + w, y + h
+    if sh.shape_type not in (17,) and _has_line_or_fill(sh):
+        return x, y, x + w, y + h          # 테두리·채우기 있는 도형은 도형 크기 그대로
+    widest, centered = 0.0, True
+    for p in sh.text_frame.paragraphs:
+        t = "".join(r.text for r in p.runs)
+        if not t.strip():
+            continue
+        size = next((r.font.size.pt for r in p.runs if r.font.size), 12)
+        tw = sum(1.0 if ord(c) > 0x2E80 else 0.55 for c in t) * size / 72
+        widest = max(widest, min(tw, w))
+        if p.alignment not in (PP_ALIGN.CENTER,):
+            centered = False
+    if widest == 0:
+        return x, y, x + w, y + h
+    if centered:
+        cx = x + w / 2
+        return cx - widest / 2, y, cx + widest / 2, y + h
+    m = sh.text_frame.margin_left / EMU if sh.text_frame.margin_left is not None else 0.1
+    return x + m, y, x + m + widest, y + h
+
+
+def _has_line_or_fill(sh) -> bool:
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    sp = sh._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}spPr")
+    if sp is None:
+        return False
+    ln = sp.find(A + "ln")
+    has_ln = ln is not None and ln.find(A + "noFill") is None
+    return has_ln or sp.find(A + "solidFill") is not None or sp.find(A + "pattFill") is not None
+
+
+def check_margins(prs) -> list[str]:
+    """슬라이드마다 본문 내용의 경계 상자로 상하좌우 여백 균형을 본다.
+    머리(배너 그림·제목 자리표시자·쪽 번호처럼 맨 위 1인치 안의 장식)는 빼고 본문만 잰다."""
+    W, H = prs.slide_width / EMU, prs.slide_height / EMU
+    msgs = []
+    for sno, slide in enumerate(prs.slides, 1):
+        shapes = list(_flat(slide.shapes))
+        head_b = 0.0
+        body = []
+        for sh in shapes:
+            if sh.width is None or sh.top is None:
+                continue
+            x, y, w, h = sh.left / EMU, sh.top / EMU, sh.width / EMU, sh.height / EMU
+            in_head = y < 1.0 and (sh.shape_type == 13 or sh.is_placeholder or (y + h) <= 1.0)
+            if in_head or sh.shape_type == 13:
+                head_b = max(head_b, y + h) if y < 1.0 else head_b
+                continue
+            if not _has_ink(sh) or w < 0.05 and h < 0.05:
+                continue
+            body.append(_ink_box(sh, x, y, w, h))
+        if not body:
+            continue
+        paras = [p for sh in shapes if sh.has_text_frame for p in sh.text_frame.paragraphs if p.text.strip()]
+        has_tbl = any(getattr(sh, "has_table", False) and sh.has_table for sh in shapes)
+        if paras and not has_tbl and all(p.alignment == PP_ALIGN.CENTER for p in paras):
+            continue   # 표지·간지(모두 가운데 정렬)는 여백 균형 대상이 아님
+        big = any(r.font.size and r.font.size.pt >= 24 for sh in shapes if sh.has_text_frame and not sh.is_placeholder
+                  and sh.top is not None and sh.top / EMU >= 1.0 for p in sh.text_frame.paragraphs for r in p.runs)
+        if re.search(r"구역|표지|간지|Title Slide|Section", slide.slide_layout.name or "") or (big and not has_tbl):
+            continue   # 표지·간지
+        L = min(b[0] for b in body); T = min(b[1] for b in body)
+        R = max(b[2] for b in body); B = max(b[3] for b in body)
+        left, right, bottom = L, W - R, H - B
+        top_gap = T - head_b
+        tag = f"{sno}쪽"
+        if min(left, right) < MIN_EDGE:
+            side = "왼쪽" if left < right else "오른쪽"
+            msgs.append(f"{tag}: 내용이 {side} 가장자리에 너무 붙음(여백 {min(left, right):.2f}in < {MIN_EDGE}in)")
+        if bottom < MIN_EDGE - 0.05:
+            msgs.append(f"{tag}: 내용이 아래 가장자리에 너무 붙음·넘침(여백 {bottom:.2f}in)")
+        if abs(left - right) > LR_TOL:
+            msgs.append(f"{tag}: 좌우 여백 불균형(왼쪽 {left:.2f}in, 오른쪽 {right:.2f}in) — 본문 폭을 가운데로 맞출 것")
+        area = H - head_b
+        if area > 0 and bottom / area > BOTTOM_EMPTY:
+            msgs.append(f"{tag}: 아래가 {bottom:.2f}in({bottom / area:.0%}) 비어 상하 불균형 — 내용을 늘리거나 장을 합치거나 간격을 고르게")
+        elif bottom - max(top_gap, 0) > TB_TOL:
+            msgs.append(f"{tag}: 상하 여백 불균형(위 {top_gap:.2f}in, 아래 {bottom:.2f}in)")
+        if top_gap > 0.8:
+            msgs.append(f"{tag}: 머리 아래 빈칸이 큼({top_gap:.2f}in) — 본문을 위로 올릴 것")
+    return msgs
+
+
 def main():
     ap = argparse.ArgumentParser(description="완성 PPTX에 회사 양식 공통 규칙(표 정렬·머리 행 색·선 규격)을 적용·점검")
     ap.add_argument("pptx", type=Path)
@@ -79,11 +194,16 @@ def main():
     prs = Presentation(str(a.pptx))
     if a.check:
         msgs = check(prs)
+        margins = check_margins(prs)
         if msgs:
             print(f"표·선 규칙 위반 {len(msgs)}곳 (python finalize_pptx.py 로 고칠 수 있음)")
             print("\n".join("  - " + m for m in msgs[:40]))
+        if margins:
+            print(f"여백 균형 위반 {len(margins)}곳 (문안·배치를 고쳐 다시 렌더링)")
+            print("\n".join("  - " + m for m in margins))
+        if msgs or margins:
             sys.exit(1)
-        print(f"표·선 규칙 점검 통과 (선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽)")
+        print(f"점검 통과: 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형")
         return
     unify_lines(prs)
     out = a.out or a.pptx
