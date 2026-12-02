@@ -56,6 +56,10 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+import sys as _s, pathlib as _p
+_s.path.insert(0, str(_p.Path(__file__).resolve().parent))
+from line_style import unify_lines  # noqa: E402  선 색 #A6A6A6, 외곽 1pt, 내부 0.25pt
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -806,6 +810,7 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
             runs(p, f"“{pg.quote}”", q, NAVY, True)
         print(f"  {no}쪽 '{pg.title}': 묶음 {n}개, 글자 배율 {k:.2f}")
     out.parent.mkdir(parents=True, exist_ok=True)
+    unify_lines(prs)
     prs.save(str(out))
     print("생성:", out)
     for w in warns:

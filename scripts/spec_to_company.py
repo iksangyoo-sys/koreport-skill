@@ -42,6 +42,10 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN  # noqa: E402
 from pptx.oxml.ns import qn  # noqa: E402
 from pptx.util import Inches, Pt  # noqa: E402
 
+import sys as _s, pathlib as _p
+_s.path.insert(0, str(_p.Path(__file__).resolve().parent))
+from line_style import unify_lines  # noqa: E402  선 색 #A6A6A6, 외곽 1pt, 내부 0.25pt
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -430,6 +434,7 @@ def render_row(spec: Spec, template: Path, out: Path):
             row_body(prs, layout, sl, f"{k}/{len(body)}")
         else:
             row_body(prs, layout, sl, "")
+    unify_lines(prs)
     prs.save(out)
 
 
@@ -780,6 +785,7 @@ def render_col(spec: Spec, template: Path, out: Path):
     for w in warns:
         print("  ⚠", w)
     out.parent.mkdir(parents=True, exist_ok=True)
+    unify_lines(prs)
     prs.save(out)
     return len(fitted)
 

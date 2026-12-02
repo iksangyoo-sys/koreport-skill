@@ -32,6 +32,10 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("python-pptx가 필요합니다: pip install python-pptx")
 
+import sys as _s, pathlib as _p
+_s.path.insert(0, str(_p.Path(__file__).resolve().parent))
+from line_style import unify_lines  # noqa: E402  선 색 #A6A6A6, 외곽 1pt, 내부 0.25pt
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -491,6 +495,7 @@ def render(spec: Spec, out: Path):
             render_body(prs, sl, f"{k}/{total}")
         else:
             render_body(prs, sl, "")
+    unify_lines(prs)
     prs.save(out)
 
 
