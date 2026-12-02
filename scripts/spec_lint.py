@@ -11,6 +11,7 @@ koreport-skill — 문안(report_spec.md / onepage_spec.md / notice_spec.md) '�
   4. 핵심 결과를 각주로 숨김   '* … 입니다.'처럼 수치가 든 완결 문장을 각주(*)·※에 씀
   5. 헤드라인·☞·따옴표 중복    같은 문장을 묶음 문장, ☞, 하단 따옴표에 되풀이
   6. 빈 표 칸                  표 본문에 빈 칸
+  9. 좌우 단 모양 불일치      표 옆에 원형 라벨·문장 등 다른 모양, '||60' 같은 비율 지정
   8. 하단 따옴표 문장        장 맨 아래 "…" 문장(결론처럼 보여 쓰지 않음)
   7. 원형 라벨·라벨 바 남발    의미 없는 1~2글자 원형 라벨, 라벨이 장마다 4개 초과
 
@@ -117,6 +118,41 @@ def lint_text(text: str) -> list[str]:
     for k, c in nums.items():
         if c >= 3:
             msgs.append(f"[전체] 수치 '{k}'를 본문에서 {c}번 반복 — 표나 한 문장에만 두고 나머지는 해석으로 바꿀 것")
+    return msgs + lint_side_by_side(body)
+
+
+def lint_side_by_side(text: str) -> list[str]:
+    """'||' 좌우 단 규칙: 표 옆에는 표만, 원형 라벨·문장 옆에는 같은 모양만, 폭은 같게(50:50)."""
+    msgs, cols, start = [], None, 0
+
+    def kind(lines):
+        if any(l.startswith("|") for l in lines):
+            return "표"
+        if any(l.startswith("((") for l in lines):
+            return "원형 라벨+문장"
+        return "문장"
+
+    def close(n):
+        if cols and len(cols) > 1:
+            ks = [kind(c) for c in cols if c]
+            if len(set(ks)) > 1:
+                msgs.append(f"줄 {start}: 좌우 단 모양이 다름({' / '.join(ks)}) — 도표·도형 옆에는 같은 패턴·같은 크기만. 위아래로 나누거나 같은 모양으로")
+
+    for n, raw in enumerate(text.splitlines(), 1):
+        t = raw.strip()
+        if t.startswith(("❍", "■", "○", "□", "## ", "### ", "[새쪽]", "▣")):
+            close(n); cols, start = [[]], n
+            continue
+        if cols is None:
+            continue
+        m = re.fullmatch(r"\|\|\s*(\d+)?", t)
+        if m:
+            if m.group(1):
+                msgs.append(f"줄 {n}: '||{m.group(1)}' 비율 지정 — 나란히 두는 도표·도형은 같은 크기(50:50)로")
+            cols.append([]); continue
+        if t and not t.startswith(("☞", "*", "※", "\"", "“")):
+            cols[-1].append(t)
+    close(0)
     return msgs
 
 

@@ -271,18 +271,12 @@ def row_draw_lines(s, x, y, w, lines, scale):
 def row_draw_block(s, blk: Block, x, y, w, scale):
     y0 = y
     inner_x, inner_w = x, w
-    if blk.title:
-        bar = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(x), I(y), I(w), I(0.38))
-        _drop_style(bar)
-        bar.fill.solid()
-        bar.fill.fore_color.rgb = RGBColor(0xF2, 0xF2, 0xF2)
-        bar.line.fill.background()
-        tf = bar.text_frame
-        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    if blk.title:  # 표 제목은 음영 도형 없이 '【 제목 】' 글자로만
+        tf = tbox(s, x, y, w, 0.34, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
-        para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
-        runs(p, blk.title.strip("【】 "), 12.5 * scale, NAVY, True, key=NAVY)
-        y += 0.38 + 0.08
+        para_fmt(p, 1.0)
+        runs(p, f"【 {blk.title.strip('【】 ')} 】", 12.5 * scale, NAVY, True, key=NAVY)
+        y += 0.34 + 0.06
         inner_x, inner_w = x + 0.12, w - 0.24
     if blk.table:
         y += table(s, blk.table, inner_x, y, inner_w, 11.5 * scale, key=ROW_KEY) + 0.08
@@ -338,6 +332,12 @@ def row_body(prs, layout, sl: Slide, page: str):
     bottom_h = 0  # 하단 따옴표 문장은 결론처럼 보여 그리지 않는다
     foot_h = 0.24 * len(sl.footnotes)
     body_bottom = ROW_H - 0.25 - bottom_h - foot_h
+    # 도표·도형 옆에는 같은 패턴만: 좌우 단에 표가 있는 단과 없는 단이 섞이면 위아래로 쌓는다
+    if len(sl.columns) > 1:
+        kinds = {any(b.table for b in col) for col in sl.columns}
+        if len(kinds) > 1:
+            print(f"  ⚠ '{sl.chapter}': 좌우 단의 모양이 달라 위아래로 쌓음(표 옆에 다른 도형 금지)")
+            sl.columns = [[b for col in sl.columns for b in col]]
     ncol = len(sl.columns)
     gap = 0.25
     col_w = (ROW_CW - gap * (ncol - 1)) / ncol
@@ -526,7 +526,7 @@ class ColPen:
         h = 11 * k * 1.25 / 72 + 0.02
         if not self.measure:
             tf = tbox(self.s, x + 0.12, y, w - 0.12, h)
-            runs(tf.paragraphs[0], f"〈{t}〉", 10.5 * k, DGRAY, True)
+            runs(tf.paragraphs[0], f"【 {t} 】", 10.5 * k, NAVY, True)
         return h
 
     def table(self, x, y, w, rows) -> float:

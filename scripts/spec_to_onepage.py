@@ -243,7 +243,38 @@ def parse(path: Path):
             if not s.heading and getattr(s, "_chapter", None):
                 s.heading = "❍ " + re.sub(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩIVX\d]+\.\s*", "", s._chapter)  # type: ignore[attr-defined]
     pages = [p for p in pages if p.sections or p.quote]
+    for p in pages:
+        p.sections = side_by_side_rule(p.sections)
     return meta, pages, explicit_break
+
+
+def col_kind(items) -> str:
+    """단의 모양: 표가 있으면 'table', 원형 라벨이 있으면 'circle', 나머지는 'text'."""
+    kinds = {it.kind for it in items}
+    if "table" in kinds:
+        return "table"
+    return "circle" if "circle" in kinds else "text"
+
+
+def side_by_side_rule(sections):
+    """도표·도형 옆에는 같은 패턴·같은 크기만 둔다(사용자 규칙).
+    좌우 단의 모양이 다르면(표 옆에 원형 라벨·문장 등) 나란히 두지 않고 위아래로 쌓는다.
+    모양이 같으면 좌우 폭을 똑같이(50:50) 맞춘다."""
+    out = []
+    for sec in sections:
+        cols = [c for c in sec.cols if c]
+        if len(cols) > 1 and len({col_kind(c) for c in cols}) > 1:
+            print(f"  ⚠ '{sec.heading[:20]}': 좌우 단의 모양이 달라 위아래로 쌓음(표 옆에 다른 도형 금지)")
+            first = Section(heading=sec.heading, notes=sec.notes, cols=[cols[0]], leads=sec.leads)
+            out.append(first)
+            for c in cols[1:]:
+                out.append(Section(cols=[c]))
+            out[-1].after = sec.after
+            continue
+        if len(cols) > 1:
+            sec.split = 0.5
+        out.append(sec)
+    return out
 
 
 def lead_text(ln: str) -> str:
@@ -483,6 +514,13 @@ def patt_fill(shp, prst, fg_hex):
 
 
 def label_bar(s, x, y, w, h, text, size):
+    """표 제목은 도형(음영 바)으로 그리지 않고 '【 제목 】' 글자로만 쓴다(사용자 규칙)."""
+    tf = tbox(s, x, y, w, h, MSO_ANCHOR.MIDDLE)
+    para_fmt(tf.paragraphs[0], 1.0)
+    runs(tf.paragraphs[0], f"【 {text.strip()} 】", size, NAVY, True)
+
+
+def _label_bar_shape_unused(s, x, y, w, h, text, size):
     b = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(x), I(y), I(w), I(h))
     _drop_style(b)
     patt_fill(b, "pct90", "D9D9D9")
@@ -619,7 +657,7 @@ def draw_col(s, items, x, y, width, height, k):
             continue
         cy = flush(cy)
         if it.kind == "label":
-            label_bar(s, x - 0.1 if not circs else x, cy, inner + (0.2 if not circs else 0), 0.3 * k, it.text, 11.5 * k)
+            label_bar(s, x, cy, inner, 0.3 * k, it.text, 11.5 * k)
             cy += 0.3 * k + 0.06
         elif it.kind == "table":
             cy += draw_table(s, x, cy, inner, it.rows, k) + 0.08
@@ -685,7 +723,7 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
                 xs.append(BX + lw + 0.1)
             for c, x, w in zip(sec.cols, xs, widths):
                 # 왼쪽 단의 라벨 바는 박스 위 가장자리에 붙인다(견본)
-                top_pad = 0.0 if (c and c[0].kind == "label") else 0.1
+                top_pad = 0.1
                 draw_col(s, c, x, y + top_pad, w, bh - top_pad - 0.1, k)
         else:  # 박스 없이: 표·도표는 원래 모양 그대로, 좌우 단이면 가운데 점선만
             xs = [BX + 0.1]
