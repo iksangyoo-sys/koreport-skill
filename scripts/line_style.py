@@ -64,6 +64,9 @@ def _align(tbl):
             al = cell_align(i, cell.text_frame.text)
             for p in cell.text_frame.paragraphs:
                 p.alignment = al
+            if i == 0:  # 머리 행(항목 이름 칸)은 가로·세로 모두 가운데
+                from pptx.enum.text import MSO_ANCHOR
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
 
 
 def _table(tbl):
