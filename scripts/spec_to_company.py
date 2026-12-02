@@ -179,7 +179,7 @@ def table(s, rows, x, y, w, size, head_hex="D9D9D9", head_color=NAVY, key=NAVY):
             else:
                 cell.fill.background()
                 runs(p, val, size, key=key)
-                p.alignment = PP_ALIGN.LEFT if num.match(val.replace("**", "") or "x") else PP_ALIGN.RIGHT  # 숫자 왼쪽·글 오른쪽
+                p.alignment = PP_ALIGN.RIGHT if num.match(val.replace("**", "") or "x") else PP_ALIGN.LEFT  # 숫자 오른쪽·글 왼쪽
             tcpr = cell._tc.get_or_add_tcPr()
             for pos, side in enumerate(("L", "R", "T", "B")):
                 tag = qn(f"a:ln{side}")
@@ -562,8 +562,8 @@ class ColPen:
                 else:
                     cell.fill.background()
                     runs(p, val, size, key=COL_KEY)
-                    # 사용자 규칙: 표 안의 숫자는 왼쪽, 글은 오른쪽 정렬
-                    p.alignment = PP_ALIGN.LEFT if num.match(re.sub(r"\*\*|__", "", val) or "x") else PP_ALIGN.RIGHT
+                    # 사용자 규칙: 표 안의 글은 왼쪽, 숫자는 오른쪽 정렬
+                    p.alignment = PP_ALIGN.RIGHT if num.match(re.sub(r"\*\*|__", "", val) or "x") else PP_ALIGN.LEFT
                 tcpr = cell._tc.get_or_add_tcPr()
                 for pos, side in enumerate(("L", "R", "T", "B")):
                     tag = qn(f"a:ln{side}")

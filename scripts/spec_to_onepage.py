@@ -564,8 +564,8 @@ def draw_table(s, x, y, w, rows, k):
             c.margin_top = c.margin_bottom = I(0.01)
             c.vertical_anchor = MSO_ANCHOR.MIDDLE
             p = c.text_frame.paragraphs[0]
-            # 사용자 규칙: 머리 행은 가운데, 본문의 숫자는 왼쪽·글은 오른쪽 정렬
-            body_al = PP_ALIGN.LEFT if NUM_CELL.match(_plain(val) or "x") else PP_ALIGN.RIGHT
+            # 사용자 규칙: 머리 행은 가운데, 본문의 글은 왼쪽·숫자는 오른쪽 정렬
+            body_al = PP_ALIGN.RIGHT if NUM_CELL.match(_plain(val) or "x") else PP_ALIGN.LEFT
             para_fmt(p, 1.0, align=PP_ALIGN.CENTER if hdr else body_al)
             runs(p, val, size, NAVY if hdr else BLACK, hdr)
             if hdr:

@@ -322,7 +322,7 @@ def add_table(slide, rows: list[list[str]], x, y, w, h_max):
             else:
                 cell.fill.background()
                 add_runs(p, val, 12)
-                p.alignment = PP_ALIGN.LEFT if NUM_RE.match(val.replace("**", "") or "x") else PP_ALIGN.RIGHT  # 숫자 왼쪽·글 오른쪽
+                p.alignment = PP_ALIGN.RIGHT if NUM_RE.match(val.replace("**", "") or "x") else PP_ALIGN.LEFT  # 숫자 오른쪽·글 왼쪽
             _cell_border(cell)
     return h
 
