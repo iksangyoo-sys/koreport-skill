@@ -67,9 +67,12 @@ python "<RM_DIR>/scripts/spec_to_pptx.py" "<project>/report_spec.md" -o "<projec
    ```bash
    python "<RM_DIR>/scripts/merge_slides.py" "<기본.pptx>" "<ppt-master 결과.pptx>" --map 4=1,6=2 -o "<최종.pptx>"
    ```
-   `--map`은 브리프의 대응표 값을 그대로 쓴다. 이미지·차트·노트·전환을 함께 옮긴다.
+   `--map`은 브리프의 대응표 값을 그대로 쓴다. 이미지·차트·노트·전환을 함께 옮긴다. 병합본은 표 정렬·머리 행 색·선 규격이 자동으로 다시 적용된다.
+6. PPT Master 결과를 따로 전달할 때도 `python "<RM_DIR>/scripts/finalize_pptx.py" <결과.pptx>` 후 `--check` 통과를 확인한다.
 
 ## T3 — 전체 PPT Master
+
+- 결과 PPTX는 전달 전에 반드시 `finalize_pptx.py`로 최종 처리하고 `--check` 통과를 확인한다(표 글 왼쪽·숫자 오른쪽, 머리 행 #E0E0E0, 선 #A6A6A6 1pt/0.25pt).
 
 - PPT Master의 Default 또는 Quick 경로로 실행하되, 소스로 `report_spec.md`를 주고 "문안(헤드라인·본문·수치)은 확정본이므로 바꾸지 말 것, 장 수·순서 동일"을 요구사항으로 명시한다. 전략 단계가 문안을 다시 짜지 않게 한다.
 - Default 경로의 Stage-1 확인 게이트는 PPT Master 규칙대로 사용자 확인을 받는다.

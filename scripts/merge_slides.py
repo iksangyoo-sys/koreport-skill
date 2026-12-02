@@ -152,6 +152,9 @@ def main():
         move_slide(base, len(base.slides) - 1, b - 1)
         delete_slide(base, b)  # 밀려난 원래 장
     out = args.out or args.base.with_name(args.base.stem + "_merged.pptx")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from line_style import unify_lines  # 병합본도 표 정렬·머리 행 색·선 규격을 다시 적용
+    unify_lines(base)
     base.save(out)
     print(f"생성: {out}  (교체 {len(pairs)}장)")
 
