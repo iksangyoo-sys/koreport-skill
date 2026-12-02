@@ -26,7 +26,7 @@
 ```bash
 # 가로 = row.pptx 견본 배치(묶음 문장·【 표 제목 】 글자·표(박스 없이)·원형 라벨 문장 박스, 좌우는 같은 패턴만), 장마다 꽉 차게. 하단 따옴표 문장 없음
 python "<RM_DIR>/scripts/spec_to_onepage.py" "<project>/onepage_spec.md" -o "<project>/<제목>.pptx" --pages <장 수>
-# 세로 = 부록5 '교육결과' 스타일(배너 아래 '1. 섹션 : 헤드라인', ▪ 라벨 : 값, 하늘색 헤더 표, VOC 라벨 박스, A4 한 쪽 꽉 채움)
+# 세로 = 부록5 '교육결과' 스타일(배너 아래 '1. 섹션 : 헤드라인', ▪ 라벨 : 값, 회색(#E0E0E0) 머리 행 표, VOC 라벨 박스, A4 한 쪽 꽉 채움)
 # 안내문·공지 = 메시지 박스 + ● 라벨: 값 + 일정표 + ■ 문의 (텍스트 중심, 1장)
 python "<RM_DIR>/scripts/spec_to_notice.py" "<project>/notice_spec.md" -o "<project>/<제목>.pptx"
 python "<RM_DIR>/scripts/spec_to_company.py" "<project>/report_spec.md" -o "<project>/<제목>.pptx" --layout col

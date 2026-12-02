@@ -5,6 +5,7 @@ koreport-skill — 모든 도표·도형의 선을 하나의 규격으로 통일
   선 색   #A6A6A6
   외곽선  1pt    — 표의 바깥 테두리(맨 위·맨 아래·맨 왼쪽·맨 오른쪽 칸의 바깥 변), 도형(박스·사각형·원)의 윤곽선
   내부선  0.25pt — 표 안의 칸 사이 선, 박스 안 구분선·점선 같은 연결선(connector)
+  표 맨 윗줄(머리 행) 채우기 색  #E0E0E0
 
 이미 보이는 선만 바꾼다. 없는 선을 새로 만들지 않으므로(예: 좌우가 열린 표는 그대로 열림) 양식의 모양은 유지된다.
 그림(배너 등)과 자리표시자(제목 바)는 건드리지 않는다.
@@ -16,6 +17,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 LINE_HEX = "A6A6A6"
+HEAD_FILL = "E0E0E0"
 OUTER = int(Pt(1))
 INNER = int(Pt(0.25))
 
@@ -39,6 +41,11 @@ def _table(tbl):
     rows = list(tbl.rows)
     nr = len(rows)
     nc = len(tbl.columns)
+    from pptx.dml.color import RGBColor
+    for j in range(nc):  # 맨 윗줄 색 통일
+        cell = tbl.cell(0, j)
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = RGBColor.from_string(HEAD_FILL)
     for i in range(nr):
         for j in range(nc):
             tcpr = tbl.cell(i, j)._tc.find(qn("a:tcPr"))
