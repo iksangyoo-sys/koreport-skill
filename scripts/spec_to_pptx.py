@@ -322,7 +322,7 @@ def add_table(slide, rows: list[list[str]], x, y, w, h_max):
             else:
                 cell.fill.background()
                 add_runs(p, val, 12)
-                p.alignment = PP_ALIGN.CENTER if NUM_RE.match(val or "x") else PP_ALIGN.LEFT
+                p.alignment = PP_ALIGN.LEFT if NUM_RE.match(val.replace("**", "") or "x") else PP_ALIGN.RIGHT  # 숫자 왼쪽·글 오른쪽
             _cell_border(cell)
     return h
 
@@ -394,7 +394,7 @@ def render_body(prs, sl: Slide, page: str):
         y += Inches(0.42)
 
     # 하단 영역 계산
-    bottom_h = Inches(0.5) if sl.bottom else 0
+    bottom_h = 0  # 하단 따옴표 문장은 결론처럼 보여 그리지 않는다
     foot_h = Inches(0.24) * len(sl.footnotes)
     body_bottom = SLIDE_H - Inches(0.3) - bottom_h - foot_h
     gap = Inches(0.3)
@@ -456,7 +456,7 @@ def render_body(prs, sl: Slide, page: str):
         add_runs(tf.paragraphs[0], fn, 9.5, C_GRAY)
         fy += Inches(0.24)
     # ⑤ 하단 따옴표 문장
-    if sl.bottom:
+    if False and sl.bottom:  # 하단 따옴표 문장 금지
         by = SLIDE_H - Inches(0.25) - bottom_h
         hline(s, MARGIN, by, CONTENT_W, C_LINE, 0.5)
         _, tf = textbox(s, MARGIN, by + Inches(0.02), CONTENT_W, bottom_h, MSO_ANCHOR.MIDDLE)

@@ -357,7 +357,15 @@ def notes_h(sec, k):
     return sum(n_lines(n, size, BW) * lh(size, 1.0) for n in sec.notes)
 
 
+def has_table(sec):
+    return any(i.kind == "table" for c in sec.cols for i in c)
+
+
 def has_box(sec):
+    """회색선 박스는 원형 라벨·라벨 바·좌우 단으로 묶인 '문장'에만 두른다.
+    표·도표가 든 묶음은 박스에 넣지 않고 원래 모양 그대로 둔다."""
+    if has_table(sec):
+        return False
     return any(sec.cols) and (len(sec.cols) > 1 or any(i.kind != "text" for c in sec.cols for i in c))
 
 
@@ -378,7 +386,7 @@ def section_h(sec, k):
 
 
 def avail(page: Page) -> float:
-    return (QUOTE_Y - 0.06 if page.quote else BOTTOM_NOQUOTE) - TOP
+    return BOTTOM_NOQUOTE - TOP   # 하단 따옴표 문장은 그리지 않는다
 
 
 SCALES = [1.15, 1.1, 1.05, 1.0, 0.96, 0.92, 0.88, 0.85, 0.82]
@@ -528,6 +536,9 @@ def _border(cell, side, w, color="A6A6A6", none=False):
             tcPr.append(el)
 
 
+NUM_CELL = re.compile(r"^[\s△▲▼↑↓+\-−]?[\d,.]+\s*(%p?|점|억|천|만|원|명|건|개|시간|hr|일|회|배|社)?[\s↑↓]*$")
+
+
 def draw_table(s, x, y, w, rows, k):
     size = 10.5 * k
     cw, hs = table_geom(rows, w, k)
@@ -553,7 +564,9 @@ def draw_table(s, x, y, w, rows, k):
             c.margin_top = c.margin_bottom = I(0.01)
             c.vertical_anchor = MSO_ANCHOR.MIDDLE
             p = c.text_frame.paragraphs[0]
-            para_fmt(p, 1.0, align=PP_ALIGN.LEFT if (j == 0 and not hdr) else PP_ALIGN.CENTER)
+            # 사용자 규칙: 머리 행은 가운데, 본문의 숫자는 왼쪽·글은 오른쪽 정렬
+            body_al = PP_ALIGN.LEFT if NUM_CELL.match(_plain(val) or "x") else PP_ALIGN.RIGHT
+            para_fmt(p, 1.0, align=PP_ALIGN.CENTER if hdr else body_al)
             runs(p, val, size, NAVY if hdr else BLACK, hdr)
             if hdr:
                 c.fill.solid()
@@ -670,8 +683,14 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
                 # 왼쪽 단의 라벨 바는 박스 위 가장자리에 붙인다(견본)
                 top_pad = 0.0 if (c and c[0].kind == "label") else 0.1
                 draw_col(s, c, x, y + top_pad, w, bh - top_pad - 0.1, k)
-        else:
-            draw_col(s, sec.cols[0], BX + 0.1, y, widths[0], bh, k)
+        else:  # 박스 없이: 표·도표는 원래 모양 그대로, 좌우 단이면 가운데 점선만
+            xs = [BX + 0.1]
+            if len(sec.cols) > 1:
+                lw = BW * split_ratio(sec)
+                dashed_v(s, BX + lw, y + 0.05, y + bh - 0.05)
+                xs.append(BX + lw + 0.1)
+            for c, x, w in zip(sec.cols, xs, widths):
+                draw_col(s, c, x, y, w, bh, k)
         y += bh
     for a in sec.after:
         ah = n_lines(a, 13.5 * k, BW) * lh(13.5 * k, 1.0) + 0.04
@@ -767,7 +786,7 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
             warns.append(f"{no}쪽: 약 {spare:.2f}인치 넘칠 수 있음 → 문안을 줄이거나 장 수를 늘리세요")
             k, spare = SCALES[-1], 0.0
         n = len(pg.sections)
-        boxes = [i for i, sc in enumerate(pg.sections) if any(sc.cols)]
+        boxes = [i for i, sc in enumerate(pg.sections) if has_box(sc)]  # 남는 높이는 박스에만(표 아래 빈칸 방지)
         # 남는 높이: 묶음 사이 간격(최대 0.15)과 박스 높이에 나눠 꽉 채운다
         gap_add = min(0.15, spare * 0.4 / max(n - 1, 1)) if n > 1 else 0.0
         rest = spare - gap_add * (n - 1)
@@ -779,7 +798,7 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
                 bar_no += 1
             y = draw_section(s, sec, y, k, box_add if i in boxes else 0.0, bar_no)
             y += (0.02 if sec.bar else GAP + gap_add)
-        if pg.quote:
+        if False and pg.quote:  # 하단 따옴표 문장은 결론처럼 보여 그리지 않는다
             tf = tbox(s, 0.0, QUOTE_Y, 10.83, QUOTE_H, MSO_ANCHOR.MIDDLE)
             p = tf.paragraphs[0]
             para_fmt(p, 1.0, align=PP_ALIGN.CENTER)

@@ -179,7 +179,7 @@ def table(s, rows, x, y, w, size, head_hex="D9D9D9", head_color=NAVY, key=NAVY):
             else:
                 cell.fill.background()
                 runs(p, val, size, key=key)
-                p.alignment = PP_ALIGN.CENTER if num.match(val or "x") else PP_ALIGN.LEFT
+                p.alignment = PP_ALIGN.LEFT if num.match(val.replace("**", "") or "x") else PP_ALIGN.RIGHT  # 숫자 왼쪽·글 오른쪽
             tcpr = cell._tc.get_or_add_tcPr()
             for pos, side in enumerate(("L", "R", "T", "B")):
                 tag = qn(f"a:ln{side}")
@@ -284,7 +284,7 @@ def row_draw_block(s, blk: Block, x, y, w, scale):
         y += table(s, blk.table, inner_x, y, inner_w, 11.5 * scale, key=ROW_KEY) + 0.08
     if blk.lines:
         y += row_draw_lines(s, inner_x, y, inner_w, blk.lines, scale)
-    if blk.title:
+    if blk.title and not blk.table:   # 표·도표는 박스에 넣지 않는다(원래 모양 그대로)
         y += 0.08
         outline_box(s, x, y0, w, y - y0)
     return y - y0 + 0.1
@@ -331,7 +331,7 @@ def row_body(prs, layout, sl: Slide, page: str):
         hline(s, ROW_L, top + 0.02, ROW_CW)
         top += 0.12
 
-    bottom_h = 0.45 if sl.bottom else 0
+    bottom_h = 0  # 하단 따옴표 문장은 결론처럼 보여 그리지 않는다
     foot_h = 0.24 * len(sl.footnotes)
     body_bottom = ROW_H - 0.25 - bottom_h - foot_h
     ncol = len(sl.columns)
@@ -367,7 +367,7 @@ def row_body(prs, layout, sl: Slide, page: str):
         tf = tbox(s, ROW_L, fy, ROW_CW, 0.24)
         runs(tf.paragraphs[0], fn, 10, GRAY, key=GRAY)
         fy += 0.24
-    if sl.bottom:
+    if False and sl.bottom:  # 하단 따옴표 문장 금지
         tf = tbox(s, 0.0, ROW_H - 0.25 - bottom_h + 0.02, ROW_W, bottom_h, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
         para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
@@ -545,9 +545,6 @@ class ColPen:
         for j, c in enumerate(cw):
             tbl.columns[j].width = I(c)
         num = re.compile(r"^[\s△▲▼↑↓+\-−]?[\d,.]+\s*(%p?|점|억|천|만|원|명|건|개|시간|hr|배|社)?[\s↑↓]*$")
-        # 열 단위로 정렬을 통일: 긴 글이 하나라도 있는 글 열은 왼쪽, 나머지(숫자·짧은 말)는 가운데
-        left_col = [any(not num.match(re.sub(r"\*\*|__", "", r[j]) or "x") and len(r[j]) > 12 for r in rows[1:])
-                    for j in range(ncol)]
         for i, r in enumerate(rows):
             tbl.rows[i].height = I(hs[i])
             for j, val in enumerate(r):
@@ -565,7 +562,8 @@ class ColPen:
                 else:
                     cell.fill.background()
                     runs(p, val, size, key=COL_KEY)
-                    p.alignment = PP_ALIGN.LEFT if left_col[j] else PP_ALIGN.CENTER
+                    # 사용자 규칙: 표 안의 숫자는 왼쪽, 글은 오른쪽 정렬
+                    p.alignment = PP_ALIGN.LEFT if num.match(re.sub(r"\*\*|__", "", val) or "x") else PP_ALIGN.RIGHT
                 tcpr = cell._tc.get_or_add_tcPr()
                 for pos, side in enumerate(("L", "R", "T", "B")):
                     tag = qn(f"a:ln{side}")
@@ -675,8 +673,6 @@ def col_section(pen: ColPen, sl: Slide, y: float, num: int | None) -> float:
         if blk.lines:
             y += pen.lines(COL_X, y, COL_BW, blk.lines)
         i += 1
-    if sl.bottom:
-        y += pen.lines(COL_X, y, COL_BW, ["☞ " + sl.bottom.lstrip("☞ ")])
     if sl.footnotes:
         y += pen.lines(COL_X, y, COL_BW, sl.footnotes)
     return y - y0

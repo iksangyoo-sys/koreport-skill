@@ -11,6 +11,7 @@ koreport-skill — 문안(report_spec.md / onepage_spec.md / notice_spec.md) '�
   4. 핵심 결과를 각주로 숨김   '* … 입니다.'처럼 수치가 든 완결 문장을 각주(*)·※에 씀
   5. 헤드라인·☞·따옴표 중복    같은 문장을 묶음 문장, ☞, 하단 따옴표에 되풀이
   6. 빈 표 칸                  표 본문에 빈 칸
+  8. 하단 따옴표 문장        장 맨 아래 "…" 문장(결론처럼 보여 쓰지 않음)
   7. 원형 라벨·라벨 바 남발    의미 없는 1~2글자 원형 라벨, 라벨이 장마다 4개 초과
 
 사용법:
@@ -80,6 +81,8 @@ def lint_text(text: str) -> list[str]:
         p = _plain(s)
         if ELLIPSIS.search(p):
             msgs.append(f"줄 {n}: 말줄임(…)으로 자른 문구 — 원문을 다 쓰거나 짧은 말로 바꿀 것: {p[:40]}")
+        if s[:1] in "\"“" and s[-1:] in "\"”" and len(s) > 2:
+            msgs.append(f"줄 {n}: 장 맨 아래 따옴표 문장은 쓰지 않음(결론처럼 보임, 렌더러도 그리지 않음) — 필요한 결론은 ☞ 한 줄로: {p[:40]}")
         if META.search(p):
             msgs.append(f"줄 {n}: 작성 메모·미확정 표시가 본문에 남음 — 지우거나 원문 내용으로 채울 것: {p[:40]}")
         if FOOT.match(s) and re.search(r"\d", p) and re.search(r"(니다|이다|했다|였다|었다)\.?$", p):
