@@ -115,6 +115,15 @@ dialog.guide::backdrop { background: rgba(15, 20, 30, .45); }
 .sg-desc .warn { color: #a8431a; }
 
 /* 다른 말 찾기 */
+.title-box .tb-main { font-size: 18px; font-weight: 700; color: var(--accent); margin: 0; }
+.title-box .tb-sub { font-size: 14px; color: var(--ink-3); margin: 4px 0 0; }
+.title-box .tb-rule { font-size: 15px; font-weight: 600; margin: 12px 0 10px; }
+.tb-list { display: grid; gap: 8px; }
+.tb-item { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tb-item .f { background: #e8f3fb; padding: 8px 12px; font-weight: 700; font-size: 15px; }
+.tb-item .f b { color: var(--accent); }
+.tb-item .e { padding: 8px 12px; font-size: 14.5px; color: var(--ink-2); }
+.tb-try { margin-top: 12px; }
 .find-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .find-head b { font-size: 17px; }
 .find-head span { color: var(--ink-3); font-size: 14px; }
@@ -156,6 +165,20 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
     </div>
     <button type="button" class="guide-btn" id="openGuide" aria-haspopup="dialog">📘 보고서 문장 공식 사용안내서</button>
   </div>
+
+  <section class="step title-box" id="titleBox">
+    <h2>📝 제목 작성 공식</h2>
+    <p class="tb-main">제목 = 첫인상, 핵심주제를 담아 독자의 시선을 사로잡아야 한다.</p>
+    <p class="tb-sub">‘題(제)’ = 옳을 是 + 머리 頁 : 옳고 바른 내용의 머리 부분</p>
+    <p class="tb-rule">♥ 제목만 읽어도 보고서의 성격과 대강의 내용이 가늠되어야 한다.</p>
+    <div class="tb-list">
+      <div class="tb-item"><div class="f"><b>연구과제 型</b> : ① 대상 + ② 개발 기술·솔루션 + ③ 기술효과·사업성과</div><div class="e">→ 핫스탬핑 B필러 레이저 용접 정밀도 향상 기술개발로 차체 치수 불량률 50% 저감</div></div>
+      <div class="tb-item"><div class="f"><b>문제해결 型</b> : ① 대상 + ② 개선방법 + ③ 목표(효과)</div><div class="e">→ 프레스공정 금형 마모 예측 Model 개발로 설비 비계획 정지시간 10% 저감</div></div>
+      <div class="tb-item"><div class="f"><b>현황보고 型</b> : ① 대상 + ② 테마 + ③ 단계(개최, 계획, 결과)</div><div class="e">→ ‘25년 차체 용접품질 점검 결과 &nbsp;|&nbsp; 미국법인 현채인 역량진단 계획 &nbsp;|&nbsp; 협력사 품질담당 간담회 개최</div></div>
+      <div class="tb-item"><div class="f"><b>기획전략 型</b> : ① 목적 + ② 기획전략 테마 + ③ 단계(검토, 수립, 실행)</div><div class="e">→ 전기차 차체 경량화 부품 수주 확대를 위한 경쟁력 강화 전략 수립 방안을 검토</div></div>
+    </div>
+    <button type="button" class="btn tb-try" id="tryTitle">빈칸 채우기로 제목 써 보기 ↓</button>
+  </section>
 
   <section class="step find" id="findBox">
     <div class="find-head"><b>🔁 다른 말 찾기</b><span>흔한 말을 넣으면 같은 자리에 쓰는 보고서 말을 보여 줍니다</span></div>
@@ -488,6 +511,10 @@ guide.querySelectorAll('.copy-code').forEach(b => b.addEventListener('click', as
 $('about').textContent = `${DATA.title} · ${DATA.about} 보고서 어휘 ${VOCAB.groups.length}묶음은 공공기관·대기업 보고서에서 모은 실전 용어입니다.`;
 state.pid = patternsOf(state.rel)[0].id;
 render();
+$('tryTitle').addEventListener('click', () => {
+  state.rel = 'title'; state.pid = patternsOf('title')[0].id; render();
+  $('kinds').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 </script>
 <!-- AI리터러시연구원 첫 화면으로 돌아가는 링크 -->
 <a class="ailit-home" href="https://iksangyoo-sys.github.io/yes-profile/" title="AI리터러시연구원 자료 모음으로 돌아가기">
