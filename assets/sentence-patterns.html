@@ -123,7 +123,15 @@ dialog.guide::backdrop { background: rgba(15, 20, 30, .45); }
 .tb-item .f { background: #e8f3fb; padding: 8px 12px; font-weight: 700; font-size: 15px; }
 .tb-item .f b { color: var(--accent); }
 .tb-item .e { padding: 8px 12px; font-size: 14.5px; color: var(--ink-2); }
-.tb-try { margin-top: 12px; }
+.tb-step { margin: 14px 0 10px; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+.tb-item { text-align: left; background: #fff; padding: 0; cursor: pointer; font: inherit; color: inherit; width: 100%; }
+.tb-item:hover { border-color: var(--accent); }
+.tb-item[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.tb-item[aria-pressed="true"] .f { background: var(--accent-soft); }
+.tb-item .e { display: block; }
+.tb-item .f { display: block; }
+.title-fill { margin-top: 18px; border-top: 1px dashed var(--line); padding-top: 16px; }
+.title-fill h2 { margin: 0 0 14px; font-size: 16px; display: flex; align-items: center; gap: 10px; }
 .find-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .find-head b { font-size: 17px; }
 .find-head span { color: var(--ink-3); font-size: 14px; }
@@ -171,13 +179,9 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
     <p class="tb-main">제목 = 첫인상, 핵심주제를 담아 독자의 시선을 사로잡아야 한다.</p>
     <p class="tb-sub">‘題(제)’ = 옳을 是 + 머리 頁 : 옳고 바른 내용의 머리 부분</p>
     <p class="tb-rule">♥ 제목만 읽어도 보고서의 성격과 대강의 내용이 가늠되어야 한다.</p>
-    <div class="tb-list">
-      <div class="tb-item"><div class="f"><b>연구과제 型</b> : ① 대상 + ② 개발 기술·솔루션 + ③ 기술효과·사업성과</div><div class="e">→ 핫스탬핑 B필러 레이저 용접 정밀도 향상 기술개발로 차체 치수 불량률 50% 저감</div></div>
-      <div class="tb-item"><div class="f"><b>문제해결 型</b> : ① 대상 + ② 개선방법 + ③ 목표(효과)</div><div class="e">→ 프레스공정 금형 마모 예측 Model 개발로 설비 비계획 정지시간 10% 저감</div></div>
-      <div class="tb-item"><div class="f"><b>현황보고 型</b> : ① 대상 + ② 테마 + ③ 단계(개최, 계획, 결과)</div><div class="e">→ ‘25년 차체 용접품질 점검 결과 &nbsp;|&nbsp; 미국법인 현채인 역량진단 계획 &nbsp;|&nbsp; 협력사 품질담당 간담회 개최</div></div>
-      <div class="tb-item"><div class="f"><b>기획전략 型</b> : ① 목적 + ② 기획전략 테마 + ③ 단계(검토, 수립, 실행)</div><div class="e">→ 전기차 차체 경량화 부품 수주 확대를 위한 경쟁력 강화 전략 수립 방안을 검토</div></div>
-    </div>
-    <button type="button" class="btn tb-try" id="tryTitle">빈칸 채우기로 제목 써 보기 ↓</button>
+    <h3 class="tb-step"><span class="num">1</span>보고서 성격(공식)을 고르세요</h3>
+    <div class="tb-list" id="titleForms"></div>
+    <div id="titleFill" class="title-fill"></div>
   </section>
 
   <section class="step find" id="findBox">
@@ -192,7 +196,6 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
   <section class="step">
     <h2><span class="num">1</span>어떤 말을 하고 싶나요?</h2>
     <div id="kinds" class="kinds"></div>
-    <div id="relBanner" class="rel-banner" hidden></div>
   </section>
 
   <section class="step" id="formStep">
@@ -200,23 +203,23 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
     <div id="forms" class="forms"></div>
   </section>
 
-  <section class="step">
+  <section class="step" id="mainFill">
     <h2><span class="num" id="fillNum">3</span>빈칸을 채우세요</h2>
-    <div id="madlib" class="madlib"></div>
-    <div id="sg" class="sg" aria-live="polite"></div>
-    <p id="legend" class="legend"></p>
-    <p id="tip" class="tip"></p>
+    <div data-r="madlib" class="madlib"></div>
+    <div data-r="sg" class="sg" aria-live="polite"></div>
+    <p data-r="legend" class="legend"></p>
+    <p data-r="tip" class="tip"></p>
     <div class="done">
       <div class="label">완성 문장</div>
-      <div id="result" class="text"></div>
+      <div data-r="result" class="text"></div>
       <div class="actions">
-        <button type="button" class="btn" id="copy">복사</button>
-        <button type="button" class="btn ghost" id="clear">지우기</button>
+        <button type="button" class="btn" data-r="copy">복사</button>
+        <button type="button" class="btn ghost" data-r="clear">지우기</button>
       </div>
     </div>
-    <details id="exBox">
-      <summary id="exSummary">예문 보기</summary>
-      <ul id="examples" class="examples"></ul>
+    <details data-r="exBox">
+      <summary data-r="exSummary">예문 보기</summary>
+      <ul data-r="examples" class="examples"></ul>
       <p class="examples-note">구조만 참고하세요. 회사명과 수치는 가렸습니다.</p>
     </details>
   </section>
@@ -239,7 +242,7 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
 <ul><li><strong>인터넷이 막혀 있어도 됩니다.</strong> 필요한 내용이 모두 파일 안에 들어 있습니다.</li><li><strong>입력한 내용은 밖으로 나가지 않습니다.</strong> 모두 내 PC 안에서만 처리됩니다.</li><li>휴대폰에서도 파일을 열면 같은 화면으로 쓸 수 있습니다.</li></ul>
 <h3>3단계 사용법</h3>
 <p>화면은 위에서 아래로 단계 세 개뿐입니다. 예를 들어 "수익성을 높이려고 부서 간 협업 방식을 다시 짜야 한다"는 말을 보고서 문장으로 바꿔 봅시다.</p>
-<ol><li><strong>어떤 말을 하고 싶나요?</strong> 버튼 12개 가운데 하나를 누릅니다. 목적과 할 일을 말하는 문장이니 <strong>킬러문장</strong>(누가·무엇을 위해·어떻게 한다)을 고릅니다.</li><li><strong>공식을 고르세요.</strong> 공식이 여러 개일 때만 이 단계가 나옵니다. <strong>목적 + 대상 + 행동</strong> <code>(목적)을(를) 위해 (대상)을(를) (행동)</code>을 고릅니다. 가장 많이 쓰는 조합입니다.</li><li><strong>빈칸을 채우세요.</strong> 문장 모양 그대로 노란 빈칸에 바로 입력합니다.<ul><li>목적: <code>수익성 극대화</code> / 대상: <code>부서 간 협업 체계</code> / 행동: <code>재정립</code></li><li>완성 문장: <strong>수익성 극대화를 위해 부서 간 협업 체계를 재정립</strong></li><li><strong>복사</strong>를 누르고 보고서에 붙여 넣습니다. 다시 쓰려면 <strong>지우기</strong>를 누릅니다.</li></ul></li></ol>
+<ol><li><strong>어떤 말을 하고 싶나요?</strong> 버튼 11개 가운데 하나를 누릅니다. 목적과 할 일을 말하는 문장이니 <strong>킬러문장</strong>(누가·무엇을 위해·어떻게 한다)을 고릅니다.</li><li><strong>공식을 고르세요.</strong> 공식이 여러 개일 때만 이 단계가 나옵니다. <strong>목적 + 대상 + 행동</strong> <code>(목적)을(를) 위해 (대상)을(를) (행동)</code>을 고릅니다. 가장 많이 쓰는 조합입니다.</li><li><strong>빈칸을 채우세요.</strong> 문장 모양 그대로 노란 빈칸에 바로 입력합니다.<ul><li>목적: <code>수익성 극대화</code> / 대상: <code>부서 간 협업 체계</code> / 행동: <code>재정립</code></li><li>완성 문장: <strong>수익성 극대화를 위해 부서 간 협업 체계를 재정립</strong></li><li><strong>복사</strong>를 누르고 보고서에 붙여 넣습니다. 다시 쓰려면 <strong>지우기</strong>를 누릅니다.</li></ul></li></ol>
 <ul><li><strong>조사는 자동입니다.</strong> 입력한 말의 받침에 맞춰 을/를, 은/는, 으로/로가 바뀝니다.</li><li><strong>단어가 떠오르지 않으면</strong> 빈칸 바로 아래 <strong>‘이 칸에 쓸 말’</strong>을 봅니다. 지금 입력하는 칸에 맞는 묶음과 단어가 나오고, 단어를 누르면 칸에 들어갑니다. 다른 단어를 누르면 방금 넣은 단어만 바뀝니다.</li><li>빈칸 아래에는 각 빈칸에 무엇을 쓰는지 설명과 한 줄 요령(💡)이 나옵니다.</li><li>막히면 <strong>예문 보기</strong>를 눌러 실제 보고서 문장을 참고합니다.</li></ul>
 <h3>다른 말 찾기</h3>
 <p>화면 맨 위 <strong>🔁 다른 말 찾기</strong>에 흔한 말을 넣으면, 같은 자리에 쓰는 보고서 말로 바꿔 볼 수 있습니다.</p>
@@ -249,10 +252,10 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
 <ul><li>HRD·스마트팩토리·설문 같은 분야 용어는 <strong>분야 어휘 포함</strong>을 켜면 함께 찾습니다.</li><li>한 묶음의 단어는 뜻이 같은 말이 아니라 <strong>같은 자리에 쓰는 말</strong>입니다. 바꿔 넣은 뒤 뜻(좋음·나쁨, 정도)이 그대로인지 꼭 확인하세요. 예: ‘위기’와 ‘기회’는 같은 묶음에 있지만 바꾸면 뜻이 뒤집힙니다.</li><li>‘3% 증가’를 ‘약진’처럼 센 말로 바꾸면 과장이 됩니다. 숫자가 있는 문장은 숫자를 살리세요.</li></ul>
 <h3>11가지 문장 관계 한눈에 보기</h3>
 <p>1단계 버튼 11개가 각각 어떤 말에 쓰는지 정리했습니다. 어느 버튼을 눌러야 할지 모를 때 보세요.</p>
-<div class="table-wrap"><table><thead><tr><th>관계</th><th>이럴 때 씁니다</th><th>문장 모양</th><th>예문</th></tr></thead><tbody><tr><td>킬러문장</td><td>무엇을 위해 무엇을 어떻게 할지 (기본형)</td><td>누가·무엇을 위해·어떻게 한다</td><td>직원들의 개선성과와 동기부여가 부합되도록 개선활동에 대한 보상 체계 재정립</td></tr><tr><td>정의</td><td>낯선 개념이나 현재 상태를 한 문장으로 규정할 때</td><td>A란 ~이다</td><td>Smart Workplace란, 글로벌하게 소통하고 집단의 지혜를 Speedy하게 발휘할 수 있는 장</td></tr><tr><td>열거</td><td>같은 무게의 항목을 나란히 쓸 때</td><td>A는 ~, B는 ~</td><td>직무수행의 전문성과 미래지향적 역량을 갖춘 인재로 육성</td></tr><tr><td>추가</td><td>기대보다 더 넓은 효과·대상을 덧붙일 때</td><td>A뿐 아니라 B도</td><td>개선/개발 뿐만 아니라 조율/조정으로 성과창출 가능 업무도 포함</td></tr><tr><td>분포</td><td>전체 가운데 부분의 크기·비율을 보여 줄 때</td><td>전체 중 A는 ~</td><td>PJT 제안 OOO건 中 신규 선정 OOO건과 이월 OO건 등 총 OOO건 수행 예정</td></tr><tr><td>전환</td><td>방향·방식이 바뀔 때</td><td>A에서 B로 바꾼다</td><td>공격적 수주전략에서 수익성 위주의 수주로 전환</td></tr><tr><td>비교</td><td>상반되는 두 상황을 맞세워 문제를 드러낼 때</td><td>~이나, ~ (상반)</td><td>전반적으로 성장세가 기대되나, 경쟁 여건은 악화 예상</td></tr><tr><td>개선</td><td>문제나 목적에서 출발해 개선 방향을 낼 때</td><td>~하여 ~ 필요</td><td>경영환경 변화에 대응하고, 지속성장을 위해 PI 3.0 추진 필요</td></tr><tr><td>인과</td><td>원인과 결과를 한 문장으로 이을 때</td><td>~로 인해 ~</td><td>최근 경영여건 악화와 해외 투자사업 부진 등으로 인해 그룹 수익성 압박 가중</td></tr><tr><td>종합</td><td>세부 사항을 묶어 한 말로 정리할 때</td><td>A, B 등 C</td><td>ㅇㅇ광산, ㅇㅇ사업 등 비핵심 사업 Smart Exit 추진</td></tr><tr><td>순서</td><td>절차·단계를 진행 순서대로 쓸 때</td><td>A하고, B하여 C</td><td>직원들이 제안한 Idea를 직원들이 참여하여 키우고, 참여자들이 평가하여 선정</td></tr><tr><td>제목</td><td>보고서 제목을 지을 때 (아래 ‘제목 작성 공식’)</td><td>성격별 공식 4가지</td><td>프레스공정 금형 마모 예측 Model 개발로 설비 비계획 정지시간 10% 저감</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>관계</th><th>이럴 때 씁니다</th><th>문장 모양</th><th>예문</th></tr></thead><tbody><tr><td>킬러문장</td><td>무엇을 위해 무엇을 어떻게 할지 (기본형)</td><td>누가·무엇을 위해·어떻게 한다</td><td>직원들의 개선성과와 동기부여가 부합되도록 개선활동에 대한 보상 체계 재정립</td></tr><tr><td>정의</td><td>낯선 개념이나 현재 상태를 한 문장으로 규정할 때</td><td>A란 ~이다</td><td>Smart Workplace란, 글로벌하게 소통하고 집단의 지혜를 Speedy하게 발휘할 수 있는 장</td></tr><tr><td>열거</td><td>같은 무게의 항목을 나란히 쓸 때</td><td>A는 ~, B는 ~</td><td>직무수행의 전문성과 미래지향적 역량을 갖춘 인재로 육성</td></tr><tr><td>추가</td><td>기대보다 더 넓은 효과·대상을 덧붙일 때</td><td>A뿐 아니라 B도</td><td>개선/개발 뿐만 아니라 조율/조정으로 성과창출 가능 업무도 포함</td></tr><tr><td>분포</td><td>전체 가운데 부분의 크기·비율을 보여 줄 때</td><td>전체 중 A는 ~</td><td>PJT 제안 OOO건 中 신규 선정 OOO건과 이월 OO건 등 총 OOO건 수행 예정</td></tr><tr><td>전환</td><td>방향·방식이 바뀔 때</td><td>A에서 B로 바꾼다</td><td>공격적 수주전략에서 수익성 위주의 수주로 전환</td></tr><tr><td>비교</td><td>상반되는 두 상황을 맞세워 문제를 드러낼 때</td><td>~이나, ~ (상반)</td><td>전반적으로 성장세가 기대되나, 경쟁 여건은 악화 예상</td></tr><tr><td>개선</td><td>문제나 목적에서 출발해 개선 방향을 낼 때</td><td>~하여 ~ 필요</td><td>경영환경 변화에 대응하고, 지속성장을 위해 PI 3.0 추진 필요</td></tr><tr><td>인과</td><td>원인과 결과를 한 문장으로 이을 때</td><td>~로 인해 ~</td><td>최근 경영여건 악화와 해외 투자사업 부진 등으로 인해 그룹 수익성 압박 가중</td></tr><tr><td>종합</td><td>세부 사항을 묶어 한 말로 정리할 때</td><td>A, B 등 C</td><td>ㅇㅇ광산, ㅇㅇ사업 등 비핵심 사업 Smart Exit 추진</td></tr><tr><td>순서</td><td>절차·단계를 진행 순서대로 쓸 때</td><td>A하고, B하여 C</td><td>직원들이 제안한 Idea를 직원들이 참여하여 키우고, 참여자들이 평가하여 선정</td></tr><tr><td>제목</td><td>보고서 제목을 지을 때 (맨 위 ‘제목 작성 공식’ 상자)</td><td>성격별 공식 4가지</td><td>프레스공정 금형 마모 예측 Model 개발로 설비 비계획 정지시간 10% 저감</td></tr></tbody></table></div>
 <h3>제목 작성 공식</h3>
 <p><strong>제목 = 첫인상.</strong> 핵심주제를 담아 독자의 시선을 사로잡아야 합니다. 題(제)는 옳을 是 + 머리 頁, 곧 ‘옳고 바른 내용의 머리 부분’이라는 뜻입니다.</p>
-<p>♥ <strong>제목만 읽어도 보고서의 성격과 대강의 내용이 가늠되어야 합니다.</strong> 1단계에서 <strong>제목</strong> 버튼을 누르고 보고서 성격에 맞는 공식을 고르세요.</p>
+<p>♥ <strong>제목만 읽어도 보고서의 성격과 대강의 내용이 가늠되어야 합니다.</strong> 화면 맨 위 <strong>📝 제목 작성 공식</strong> 상자에서 보고서 성격에 맞는 공식을 누르면, 바로 아래에서 빈칸을 채워 제목을 만들 수 있습니다. 칸마다 ‘이 칸에 쓸 말’이 나오고, 완성된 제목은 복사할 수 있습니다.</p>
 <div class="table-wrap"><table><thead><tr><th>보고서 성격</th><th>공식</th><th>예</th></tr></thead><tbody>
 <tr><td>연구과제형</td><td>① 대상 + ② 개발 기술·솔루션 + ③ 기술효과·사업성과</td><td>핫스탬핑 B필러 레이저 용접 정밀도 향상 기술개발로 차체 치수 불량률 50% 저감</td></tr>
 <tr><td>문제해결형</td><td>① 대상 + ② 개선방법 + ③ 목표(효과)</td><td>프레스공정 금형 마모 예측 Model 개발로 설비 비계획 정지시간 10% 저감</td></tr>
@@ -293,7 +296,26 @@ const VOCAB = {"featured_by_slot":{"행동":["V006","V008","V010","V004","V131",
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const state = { rel: DATA.relations[0].id, pid: null, values: {}, focus: null, vgroup: {}, lastIns: {} };
+const state = { rel: DATA.relations[0].id, pid: null, values: {}, focus: null, vgroup: {}, lastIns: {}, mode: 'main' };
+/* 본문(문장) 영역과 제목 영역은 따로 상태를 가진다. 누르거나 입력하는 영역이 바뀌면 상태를 바꿔 끼운다. */
+const SAVED = { title: { rel: 'title', pid: null, values: {}, focus: null, lastIns: {} } };
+function setMode(m) {
+  if (state.mode === m) return;
+  SAVED[state.mode] = { rel: state.rel, pid: state.pid, values: state.values, focus: state.focus, lastIns: state.lastIns };
+  Object.assign(state, SAVED[m]); state.mode = m;
+}
+const ROOT = () => $(state.mode === 'title' ? 'titleFill' : 'mainFill');
+const R = k => ROOT().querySelector(`[data-r="${k}"]`);
+(() => {
+  const tf = $('titleFill');
+  tf.innerHTML = $('mainFill').innerHTML.replace(/ id="fillNum"/, '').replace('>3</span>빈칸', '>2</span>빈칸');
+  tf.querySelector('.examples-note')?.remove();
+  ['mainFill', 'titleFill'].forEach(id => {
+    const m = id === 'titleFill' ? 'title' : 'main';
+    $(id).addEventListener('focusin', () => setMode(m));
+    $(id).addEventListener('pointerdown', () => setMode(m), true);
+  });
+})();
 
 /* 조사: 앞말 받침에 맞춰 고른다 (받침을 알 수 없으면 '은(는)'처럼 둘 다) */
 const JOSA = {
@@ -343,14 +365,11 @@ const current = () => DATA.patterns.find(p => p.id === state.pid);
 
 /* ① 하고 싶은 말 */
 function renderKinds() {
-  $('kinds').innerHTML = DATA.relations.map(r =>
-    `<button type="button" class="kind" data-rel="${r.id}" aria-pressed="${r.id === state.rel}"><b>${esc(r.name)}</b><span>${esc(r.hint)}</span></button>`).join('');
+  $('kinds').innerHTML = DATA.relations.filter(r => r.id !== 'title').map(r =>
+    `<button type="button" class="kind" data-rel="${r.id}" aria-pressed="${state.mode === 'main' && r.id === state.rel}"><b>${esc(r.name)}</b><span>${esc(r.hint)}</span></button>`).join('');
   $('kinds').querySelectorAll('.kind').forEach(b => b.addEventListener('click', () => {
-    state.rel = b.dataset.rel; state.pid = patternsOf(state.rel)[0].id; render();
+    setMode('main'); state.rel = b.dataset.rel; state.pid = patternsOf(state.rel)[0].id; render();
   }));
-  const rel = DATA.relations.find(r => r.id === state.rel), bn = $('relBanner');
-  bn.hidden = !rel.banner;
-  bn.innerHTML = rel.banner ? `<div class="main">${esc(rel.banner[0])}</div><div class="sub">${esc(rel.banner[1])}</div><div class="rule">♥ ${esc(rel.banner[2])}</div>` : '';
 }
 /* ② 공식 — 하나뿐이면 이 단계를 숨긴다 */
 function renderForms() {
@@ -359,20 +378,20 @@ function renderForms() {
   $('fillNum').textContent = list.length < 2 ? '2' : '3';
   $('forms').innerHTML = list.map(p =>
     `<button type="button" class="form" data-id="${p.id}" aria-pressed="${p.id === state.pid}"><span class="combo">${esc((p.relation === 'title' ? p.combo + ' · ' : '') + p.slots.join(' + '))}</span><span class="shape">${esc(shape(p.template))}</span></button>`).join('');
-  $('forms').querySelectorAll('.form').forEach(b => b.addEventListener('click', () => { state.pid = b.dataset.id; renderForms(); renderFill(); }));
+  $('forms').querySelectorAll('.form').forEach(b => b.addEventListener('click', () => { setMode('main'); state.pid = b.dataset.id; renderForms(); renderFill(); }));
 }
 /* ③ 빈칸 — 문장 모양 그대로 빈칸에 입력한다 */
 function renderFill() {
   const p = current();
-  $('madlib').innerHTML = parts(p.template).map(x => x.text != null
+  R('madlib').innerHTML = parts(p.template).map(x => x.text != null
     ? `<span>${esc(x.text)}</span>`
     : `<input data-slot="${esc(x.slot)}" placeholder="${esc(x.slot)}" aria-label="${esc(x.slot)}: ${esc(DATA.slots[x.slot] || '')}" value="${esc(state.values[x.slot] || '')}" autocomplete="off" />` +
       (x.josa ? `<span class="josa" data-josa="${x.josa}" data-for="${esc(x.slot)}"></span>` : '')).join('');
-  $('legend').innerHTML = p.slots.map(s => `<b>${esc(s)}</b> ${esc(DATA.slots[s] || '')}`).join(' · ');
-  $('tip').textContent = '💡 ' + p.tip;
-  $('exSummary').textContent = `예문 ${p.examples.length}개 보기`;
-  $('examples').innerHTML = p.examples.map(e => `<li>${esc(e)}</li>`).join('');
-  $('madlib').querySelectorAll('input').forEach(inp => {
+  R('legend').innerHTML = p.slots.map(s => `<b>${esc(s)}</b> ${esc(DATA.slots[s] || '')}`).join(' · ');
+  R('tip').textContent = '💡 ' + p.tip;
+  R('exSummary').textContent = `예문 ${p.examples.length}개 보기`;
+  R('examples').innerHTML = p.examples.map(e => `<li>${esc(e)}</li>`).join('');
+  R('madlib').querySelectorAll('input').forEach(inp => {
     inp.addEventListener('input', () => { state.values[inp.dataset.slot] = inp.value; update(); });
     inp.addEventListener('focus', () => { if (state.focus !== inp.dataset.slot) { state.focus = inp.dataset.slot; renderSuggest(); } });
   });
@@ -381,19 +400,30 @@ function renderFill() {
 }
 function fit(inp) {
   const m = $('measure'); m.textContent = inp.value || inp.placeholder;
-  inp.style.width = Math.min(m.offsetWidth + 16, $('madlib').clientWidth) + 'px';
+  inp.style.width = Math.min(m.offsetWidth + 16, R('madlib').clientWidth) + 'px';
 }
 function update() {
   const p = current();
-  $('madlib').querySelectorAll('input').forEach(fit);
-  $('madlib').querySelectorAll('.josa').forEach(j => { j.textContent = josaFor((state.values[j.dataset.for] || '').trim(), j.dataset.josa); });
+  R('madlib').querySelectorAll('input').forEach(fit);
+  R('madlib').querySelectorAll('.josa').forEach(j => { j.textContent = josaFor((state.values[j.dataset.for] || '').trim(), j.dataset.josa); });
   const filled = p.slots.filter(s => (state.values[s] || '').trim()).length;
-  const r = $('result');
+  const r = R('result');
   if (!filled) { r.textContent = '빈칸을 채우면 여기에 문장이 완성됩니다.'; r.classList.add('empty'); }
   else { r.textContent = sentence(p.template); r.classList.remove('empty'); }
-  $('copy').disabled = filled === 0;
+  R('copy').disabled = filled === 0;
 }
 function render() { renderKinds(); renderForms(); renderFill(); }
+function renderTitleForms() {
+  const list = patternsOf('title'), cur = SAVED.title && state.mode !== 'title' ? SAVED.title.pid : state.pid;
+  $('titleForms').innerHTML = list.map(p => {
+    const [head, rest] = p.tip.split(' = ');
+    const formula = rest.replace(/\.\s.*$/, '').replace(/\.$/, '');
+    return `<button type="button" class="tb-item" data-id="${p.id}" aria-pressed="${p.id === cur}"><span class="f"><b>${esc(p.combo.replace('형', ' 型'))}</b> : ${esc(formula)}</span><span class="e">→ ${esc(p.examples.join('  |  '))}</span></button>`;
+  }).join('');
+  $('titleForms').querySelectorAll('.tb-item').forEach(b => b.addEventListener('click', () => {
+    setMode('title'); state.pid = b.dataset.id; renderTitleForms(); renderFill(); renderKinds();
+  }));
+}
 
 /* ── 보고서 어휘: 이 칸에 쓸 말 ── */
 const VG = Object.fromEntries(VOCAB.groups.map(g => [g.id, g]));
@@ -404,7 +434,7 @@ const vslot = s => SLOT_MAP[s] || s;
 const wordChips = (words, hit) => words.map(w => `<button type="button" class="word${hit && hit(w) ? ' hit' : ''}" data-w="${esc(w)}">${esc(w)}</button>`).join('');
 
 function renderSuggest() {
-  const p = current(), box = $('sg');
+  const p = current(), box = R('sg');
   const slot = p.slots.includes(state.focus) ? state.focus : p.slots[0];
   const vs = vslot(slot);
   const all = VOCAB.groups.filter(g => g.domain === '일반' && g.slots.includes(vs));
@@ -429,7 +459,7 @@ function renderSuggest() {
 }
 // 선택한 글자가 있으면 바꾸고, 방금 넣은 단어가 끝에 있으면 그 단어만 바꾸고, 아니면 뒤에 한 칸 띄어 붙인다
 function insertWord(slot, w) {
-  const inp = $('madlib').querySelector(`input[data-slot="${CSS.escape(slot)}"]`);
+  const inp = R('madlib').querySelector(`input[data-slot="${CSS.escape(slot)}"]`);
   if (!inp) return;
   const v = inp.value.replace(/\s+$/, ''), a = inp.selectionStart, b = inp.selectionEnd, last = state.lastIns[slot];
   let nv;
@@ -486,15 +516,16 @@ $('findQ').addEventListener('input', () => { clearTimeout(findT); findT = setTim
 $('findDomain').addEventListener('change', renderFind);
 renderFind();
 
-$('copy').addEventListener('click', async () => {
-  const text = $('result').textContent;
+document.querySelectorAll('[data-r="copy"]').forEach(btn => btn.addEventListener('click', async () => {
+  setMode(btn.closest('#titleFill') ? 'title' : 'main');
+  const text = R('result').textContent;
   try { await navigator.clipboard.writeText(text); }
   catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
   toast('복사했습니다');
-});
-$('clear').addEventListener('click', () => { current().slots.forEach(s => delete state.values[s]); renderFill(); $('madlib').querySelector('input')?.focus(); });
+}));
+document.querySelectorAll('[data-r="clear"]').forEach(btn => btn.addEventListener('click', () => { setMode(btn.closest('#titleFill') ? 'title' : 'main'); current().slots.forEach(s => delete state.values[s]); renderFill(); R('madlib').querySelector('input')?.focus(); }));
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1600); }
-window.addEventListener('resize', () => $('madlib').querySelectorAll('input').forEach(fit));
+window.addEventListener('resize', () => document.querySelectorAll('[data-r="madlib"] input').forEach(fit));
 
 /* 사용안내서 창 — Esc나 바깥(어두운 곳)을 눌러도 닫힌다 */
 const guide = $('guide');
@@ -511,10 +542,9 @@ guide.querySelectorAll('.copy-code').forEach(b => b.addEventListener('click', as
 $('about').textContent = `${DATA.title} · ${DATA.about} 보고서 어휘 ${VOCAB.groups.length}묶음은 공공기관·대기업 보고서에서 모은 실전 용어입니다.`;
 state.pid = patternsOf(state.rel)[0].id;
 render();
-$('tryTitle').addEventListener('click', () => {
-  state.rel = 'title'; state.pid = patternsOf('title')[0].id; render();
-  $('kinds').scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
+setMode('title'); state.pid = patternsOf('title')[0].id; renderFill(); setMode('main');
+renderTitleForms();
+
 </script>
 <!-- AI리터러시연구원 첫 화면으로 돌아가는 링크 -->
 <a class="ailit-home" href="https://iksangyoo-sys.github.io/yes-profile/" title="AI리터러시연구원 자료 모음으로 돌아가기">
