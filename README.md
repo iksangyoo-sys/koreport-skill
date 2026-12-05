@@ -29,6 +29,16 @@ python scripts/merge_slides.py out.pptx ppt_master_result.pptx --map 4=1 -o fina
 
 필요 패키지: `python-pptx` (T1·병합). PPT Master를 쓰는 T2·T3는 [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master)를 따로 설치해 `ppt-master/` 폴더로 두세요.
 
+## 교정 전용 스킬 koreport-revise
+
+보고서 초안 교정·첨삭만 필요하면 별도 스킬 [koreport-revise](https://github.com/iksangyoo-sys/koreport-revise)를 쓴다.
+
+```bash
+npx skills add iksangyoo-sys/koreport-revise
+```
+
+원본은 이 저장소의 `revise/SKILL.template.md`와 `koreport/` 문서이며, `python scripts/build_upload_zips.py`가 `claude-ai-upload/koreport-revise/`(공개 배포판)와 사례집이 든 claude.ai용 zip을 만든다.
+
 ## 구성
 
 | 경로 | 내용 |
