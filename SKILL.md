@@ -1,6 +1,6 @@
 ---
 name: koreport-skill
-description: 한국어 업무 보고서를 koreport 방법론(독자 니즈 → 메시지 → 스토리라인 → 헤드라인·묶고–풀기 → 1-page 장표 양식)으로 먼저 기획·문안 확정한 뒤, 필요한 만큼만 PPTX로 만든다. 문안은 report_spec.md 한 파일로 확정하고, 기본 장표는 스크립트가 1-page 양식으로 바로 렌더링하며, 시각화가 꼭 필요한 장만 PPT Master로 그려 끼운다. 보고서를 PPT·장표·슬라이드로 만들어 달라, 보고서 기획부터 PPT까지, 우리 회사 장표 양식으로 PPT, 회사 양식(가로 row·세로 col)에 맞춰 아래 내용을 작성해 달라, 저비용·빠르게 보고서 PPT를 요청받을 때 사용한다. 문안만 고치는 일은 koreport, 디자인 중심 발표 자료는 PPT Master를 단독으로 쓴다.
+description: 한국어 업무 보고서를 koreport 방법론(독자 니즈 → 메시지 → 스토리라인 → 헤드라인·묶고–풀기 → 1-page 장표 양식)으로 먼저 기획·문안 확정한 뒤, 필요한 만큼만 PPTX로 만든다. 문안은 report_spec.md 한 파일로 확정하고, 기본 장표는 스크립트가 1-page 양식으로 바로 렌더링하며, 시각화가 꼭 필요한 장만 PPT Master로 그려 끼운다. 보고서를 PPT·장표·슬라이드로 만들어 달라, 보고서 기획부터 PPT까지, 우리 회사 장표 양식으로 PPT, 회사 양식(가로 row·세로 col)에 맞춰 아래 내용을 작성해 달라, 저비용·빠르게 보고서 PPT를 요청받을 때 사용한다. 이미 있는 보고서 초안을 교정해 장표까지 다시 만들 때도 쓴다. 문안 교정·첨삭만 원하면 koreport-revise 스킬(설치돼 있을 때), 디자인 중심 발표 자료는 PPT Master를 단독으로 쓴다.
 ---
 
 # koreport-skill — 문안은 koreport로, 장표는 필요한 만큼만
@@ -41,7 +41,9 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
 │   ├── merge_slides.py          ← PPT Master 장표를 기본 덱에 교체 삽입
 │   ├── line_style.py            ← 저장 직전 최종 처리: 표 정렬·머리 행 #E0E0E0·선 #A6A6A6 1pt/0.25pt
 │   └── finalize_pptx.py         ← 어떤 PPTX든 위 최종 처리 적용·점검(--check: 표·선·여백 균형·1~2단어 줄바꿈·도형 안 글·도형 선·상자 폭). 전달 전 필수
+├── revise/SKILL.template.md     ← 교정 전용 스킬 koreport-revise 원본 (scripts/build_upload_zips.py가 별도 zip으로 만듦)
 └── koreport/                    ← koreport-skill 원본 사본 (방법론·전용 스킬)
+    └── examples/revision/       ← 교정 전후 장 단위 사례 15개 (사내 자료: GitHub 제외, 업로드 zip에만)
 ```
 
 ## 이 경량판에서 쓸 수 있는 것
@@ -71,7 +73,7 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
 
 이미 있는 보고서(PPT·문서·문안)를 "교정해 줘", "koreport로 고쳐 줘"라고 하면 `workflows/04-revision.md`를 읽고 그대로 따른다. 요점:
 
-0. **기본은 강편집, 내용 먼저:** 1패스에서 `koreport/skills/correction-casebook/GUIDE.md` 절차(구조 → 문장 → 표기 → 수치 대조)로 헤드라인·섹션 순서·이슈↔답·중복 블록·문장을 고치고, 2패스에서만 장표를 렌더링·서식 점검한다. 사용자가 약편집(문장만)을 요청할 때만 구조를 고치지 않고 제안으로 적는다.
+0. **기본은 강편집, 내용 먼저:** 1패스에서 `koreport/skills/correction-casebook/GUIDE.md` 절차(구조 → 문장 → 표기 → 수치 대조)와 8절 장 성격별 체크리스트, `koreport/examples/revision/`의 같은 성격 사례로 헤드라인·섹션 순서·이슈↔답·중복 블록·문장을 고치고, 2패스에서만 장표를 렌더링·서식 점검한다. 사용자가 약편집(문장만)을 요청할 때만 구조를 고치지 않고 제안으로 적는다.
 1. **보존 범위:** 보존하는 것은 가로/세로(묻지 않음), 장 수(±1장까지, 바꾸면 이유 표기), 원본의 사실·수치(빠짐없이), 창작 금지뿐이다. 섹션 이름·순서·번호·묶음 구성은 고치는 대상이며, 바꾸면 구조 변경표(원본 구조 | 교정 구조 | 이유)를 함께 낸다.
 2. **스타일 기준:** 세로 = 부록5 '교육결과' 장표 스타일(`1. 섹션 : 헤드라인` → `▪ 라벨 : 값` → 회색(#E0E0E0) 머리 행 표 → VOC 라벨 박스 → `▪ (라벨) 내용 → 효과`, 섹션 박스 없음, A4 한 쪽 꽉 채움) — `templates/col_spec_template.md` + `spec_to_company.py --layout col`. 가로 = row.pptx 스타일(제목 바 → `### 번호 소제목 바` → `❍ 묶음` → `▪ 줄` → 회색선 박스) — `templates/onepage_spec_template.md` + `spec_to_onepage.py`.
 3. **금지:** 말줄임(…)으로 자른 문구, 작성 메모("이번 확정에는…", "확인 필요"), 같은 수치·문장 반복, 수치 결론을 각주(*)로 숨기기, 섹션마다 박스, 뜻 없는 원형 라벨, 빈 칸·빈 영역.

@@ -97,7 +97,7 @@
 
 ### 1패스: 내용 교정 (casebook 절차)
 
-1. **읽기:** `koreport/skills/correction-casebook/GUIDE.md`를 먼저 읽는다(교정 절차·전후 사례·단어 교정표). 헤드라인·논리가 문제면 `koreport/references/05-headline-bundle-unbundle.md`·`06-logic.md`, 문장이 문제면 `09`·`10`편을 함께 본다.
+1. **읽기:** `koreport/skills/correction-casebook/GUIDE.md`를 먼저 읽는다(교정 절차·전후 사례·단어 교정표·8절 장 성격별 체크리스트). 장마다 성격(배경·현황·이슈·방향·내용·실적·계획·주간·회의·제안)을 정하고, `koreport/examples/revision/INDEX.md`가 있으면 같은 성격의 장 단위 사례를 1~2개 읽어 그 수준으로 고친다(사내 자료라 claude.ai 업로드본에만 있음). 헤드라인·논리가 문제면 `koreport/references/05-headline-bundle-unbundle.md`·`06-logic.md`, 문장이 문제면 `09`·`10`편을 함께 본다.
 2. **독자·목적 한 줄:** 누가 읽고 무엇을 판단해야 하는지 적는다(원본·요청에 없으면 가정을 밝힌다).
 3. **진단:** 헤드라인만 이어 읽고 먹통(관점·메시지가 독자와 어긋남)인지 불통(구조·표현이 난잡함)인지 가린다(`koreport/references/01-you-perspective.md`). 반려 원인 네 가지(논리 부족·무색무취·언문 불일치·중언부언, `12-revision.md`)도 함께 표시한다.
 4. **구조 교정:** §2 '고칠 것' 1~5를 적용하고 구조 변경표를 쓴다. 이슈↔답 짝표와 묶음별 묶고–풀기 대조표(본문 항목 → 헤드라인 키워드)를 실제로 적는다.
