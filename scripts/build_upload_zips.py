@@ -6,6 +6,9 @@
   koreport-revise.zip  교정 전용 스킬. revise/SKILL.template.md → SKILL.md, 참고 문서 사본,
                        examples/ (koreport/examples/revision/ 사본)
 
+  koreport-revise/     공개 배포용 폴더(SKILL.md + references/, 사례 제외). GitHub 저장소
+                       iksangyoo-sys/koreport-revise에 그대로 올리면 `npx skills add`·skills.sh로 설치된다.
+
 사용법:  python scripts/build_upload_zips.py [--examples <사례 폴더>]
 """
 from __future__ import annotations
@@ -52,6 +55,16 @@ def main() -> int:
         names = z.namelist()
     assert sum(1 for x in names if x.endswith("/SKILL.md")) == 1, "SKILL.md가 1개가 아님"
     print(f"{main_zip.name}: {n}개 파일" + ("" if any("examples/revision/" in x for x in names) else " (사례 폴더 없음)"))
+
+    pub = OUT / "koreport-revise"
+    if pub.exists():
+        shutil.rmtree(pub)
+    (pub / "references").mkdir(parents=True)
+    skill = (ROOT / "revise/SKILL.template.md").read_text(encoding="utf-8")
+    (pub / "SKILL.md").write_text(skill, encoding="utf-8")
+    for src, dst in REVISE_REFS.items():
+        shutil.copyfile(ROOT / src, pub / dst)
+    print(f"{pub.name}/: 공개 배포용 폴더 (사례 제외)")
 
     rev_zip = OUT / "koreport-revise.zip"
     with zipfile.ZipFile(rev_zip, "w", zipfile.ZIP_DEFLATED) as z:
