@@ -48,6 +48,7 @@ description: 유익상의 「AI가 못 쓰는 보고서 쓰기」 교안의 방�
 | QSS(현장 개선활동) 보고서: 마이머신·My M&S·개선리더·모델 Plant·혁신공장만들기·발생원 제거 | [qss-report](skills/qss-report/GUIDE.md) |
 | 업무 이메일: 요청·공지·업무보고·협의·외부 문의 | [business-email](skills/business-email/GUIDE.md) |
 | 주간업무 실적·계획 보고 | [weekly-report](skills/weekly-report/GUIDE.md) |
+| 교육·과정 운영 결과 보고(교육결과보고) | [교육결과보고](skills/교육결과보고/GUIDE.md) |
 | 회의 메모·녹취를 회의결과 보고서로 정리 | [meeting-report](skills/meeting-report/GUIDE.md) |
 | 안내문·공지(입과 안내, 교육·행사 일정, 준비물·장소·문의 안내): 맨 위 메시지 한 문장 + ● 라벨: 값 개조식 + 일정표 1개. 도표·박스 위주 장표로 만들지 않는다 | [onepage-format](skills/onepage-format/GUIDE.md) 9절 |
 | 한국 기업 1-page 장표 양식: 보고서 유형별 목차, 장표 4층 구조('1131' 줄 배분), 기호 위계(☞·※·▷·*·【 】), 장별 종결어, 한자 약어, 색·글꼴·표·도형 규칙 | [onepage-format](skills/onepage-format/GUIDE.md) |

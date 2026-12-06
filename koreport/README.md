@@ -46,6 +46,7 @@ npx skills add iksangyoo-sys/koreport-skill --full-depth
 | `skills/qss-report/` | 전용 스킬 — QSS(현장 개선활동) 보고서 |
 | `skills/business-email/` | 전용 스킬 — 업무 이메일 |
 | `skills/weekly-report/` | 전용 스킬 — 주간업무 실적·계획 보고 |
+| `skills/교육결과보고/` | 전용 스킬 — 교육결과보고(교육·과정 운영 결과 보고) |
 | `skills/meeting-report/` | 전용 스킬 — 회의결과 보고 |
 | `skills/onepage-format/` | 전용 스킬 — 한국 기업 1-page 장표 양식 |
 | `skills/sentence-patterns/` | 전용 스킬 — 문장 패턴 공식 22개 (빌드 결과) |

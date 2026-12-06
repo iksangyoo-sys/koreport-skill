@@ -12,6 +12,7 @@ koreport의 여섯 동작(헤아려라·모아라·묶어라·이어라·솎아�
 | 문제해결형·추진방안형 | `koreport/skills/problem-action-report/GUIDE.md` |
 | QSS(현장 개선활동) | `koreport/skills/qss-report/GUIDE.md` |
 | 주간업무 | `koreport/skills/weekly-report/GUIDE.md` |
+| 교육결과보고 | `koreport/skills/교육결과보고/GUIDE.md` |
 | 회의결과 | `koreport/skills/meeting-report/GUIDE.md` |
 | 모든 장표형 보고서(양식) | `koreport/skills/onepage-format/GUIDE.md` — **장표로 낼 때는 항상** |
 | 안내문·공지(교육 안내, 일정·준비물) | `koreport/skills/onepage-format/GUIDE.md` 9절 — 헤드라인·묶음 박스 대신 메시지 한 문장 + `● 라벨: 값` + 일정표 1개. 문안은 `templates/notice_spec_template.md` |
