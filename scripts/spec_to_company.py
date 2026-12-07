@@ -45,6 +45,7 @@ from pptx.util import Inches, Pt  # noqa: E402
 import sys as _s, pathlib as _p
 _s.path.insert(0, str(_p.Path(__file__).resolve().parent))
 from line_style import unify_lines  # noqa: E402  선 색 #A6A6A6, 외곽 1pt, 내부 0.25pt
+from font_rule import fs, level_of, whole  # noqa: E402  글자 크기 계층·정수 규칙
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -77,7 +78,7 @@ def runs(p, text: str, size: float, color=BLACK, bold=False, key=NAVY):
         r = p.add_run()
         r.text = part
         f = r.font
-        f.size, f.bold, f.name = Pt(size), b, FONT
+        f.size, f.bold, f.name = Pt(whole(size)), b, FONT   # 소수점 크기 금지(font_rule)
         f.color.rgb = c
         rpr = r._r.get_or_add_rPr()
         for tag in ("a:latin", "a:ea"):
@@ -240,7 +241,7 @@ def row_lines_h(lines, w, scale):
     h = 0.0
     for t in lines:
         size, _, _, left, _, before = row_style(t)
-        h += text_h(t, size * scale, w - left) + before * scale * GAPF["v"] / 72
+        h += text_h(t, csz(t, size, scale, "l2"), w - left) + before * scale * GAPF["v"] / 72
     return h + 0.06
 
 
@@ -249,7 +250,7 @@ def row_block_h(blk: Block, w, scale):
     if blk.title:
         h += 0.38 + 0.08
     if blk.table:
-        h += 11.5 * scale * 2.0 / 72 * len(blk.table) + 0.08
+        h += fs("table", scale, 11) * 2.0 / 72 * len(blk.table) + 0.08
     if blk.lines:
         h += row_lines_h(blk.lines, w - (0.24 if blk.title else 0), scale)
     if blk.title:
@@ -264,7 +265,7 @@ def row_draw_lines(s, x, y, w, lines, scale):
         size, bold, color, left, hang, before = row_style(t)
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         para_fmt(p, 1.1, 0 if i == 0 else before * scale * GAPF["v"], hang=hang, left=left)
-        runs(p, t, size * scale, color, bold, key=ROW_KEY)
+        runs(p, t, csz(t, size, scale, "l2"), color, bold, key=ROW_KEY)
     return h
 
 
@@ -276,11 +277,11 @@ def row_draw_block(s, blk: Block, x, y, w, scale):
         tf = tbox(s, tx, y + (0.06 if not blk.table else 0), w - (tx - x), 0.34, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
         para_fmt(p, 1.0)
-        runs(p, f"【 {blk.title.strip('【】 ')} 】", 12.5 * scale, NAVY, True, key=NAVY)
+        runs(p, f"【 {blk.title.strip('【】 ')} 】", fs("l2", scale, 12), NAVY, True, key=NAVY)
         y += 0.34 + 0.06
         inner_x, inner_w = x + 0.12, w - 0.24
     if blk.table:
-        y += table(s, blk.table, inner_x, y, inner_w, 11.5 * scale, key=ROW_KEY) + 0.08
+        y += table(s, blk.table, inner_x, y, inner_w, fs("table", scale, 11), key=ROW_KEY) + 0.08
     if blk.lines:
         y += row_draw_lines(s, inner_x, y, inner_w, blk.lines, scale)
     if blk.title and not blk.table:   # 표·도표는 박스에 넣지 않는다(원래 모양 그대로)
@@ -317,7 +318,7 @@ def row_body(prs, layout, sl: Slide, page: str):
         tf = tbox(s, ROW_L, top, ROW_CW, h, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
         para_fmt(p, 1.05, align=PP_ALIGN.CENTER)
-        runs(p, sl.headline, 16, BLACK, True, key=ROW_KEY)
+        runs(p, sl.headline, fs("head", 1.0, 18), BLACK, True, key=ROW_KEY)   # 맨 윗줄 헤드라인 18~20pt
         top += h + 0.04
     if sl.subline:
         h = text_h(sl.subline, 11, ROW_CW) + 0.04
@@ -328,7 +329,7 @@ def row_body(prs, layout, sl: Slide, page: str):
         top += h + 0.04
     if sl.headline or sl.subline:
         hline(s, ROW_L, top + 0.02, ROW_CW)
-        top += 0.12
+        top += 0.06 + fs("l1", 1.0, 15) * 1.2 / 72   # 헤드라인과 본문 사이 한 줄 공백
 
     bottom_h = 0  # 하단 따옴표 문장은 결론처럼 보여 그리지 않는다
     foot_h = 0.24 * len(sl.footnotes)
@@ -484,6 +485,17 @@ def col_emph(rest: str) -> str:
     return rest
 
 
+def csz(drawn: str, base: float, k: float, bullet: str = "l3") -> int:
+    """줄 크기: 기호로 계층을 가려 범위 안의 정수로(❍ 1단계, ▪·☞·① 2단계, -·▷·※ 3단계, 기호 없는 글 2단계).
+    '•'는 세로 양식에선 ▪ 아래 3단계, 가로 양식에선 ❍ 아래 2단계(bullet="l2")."""
+    lv = level_of(drawn) or "l2"
+    if lv == "bullet":
+        lv = bullet
+    elif lv == "dash":
+        lv = "l3"
+    return fs(lv, k, base)
+
+
 def col_line(t: str):
     """(그릴 글, 크기, 굵게, 색, 왼쪽 여백, 내어쓰기, 앞 간격pt)"""
     if t.startswith(LEVEL1_COL) or re.match(r"^[①-⑩❶-❿]", t):
@@ -491,7 +503,7 @@ def col_line(t: str):
             return col_emph(t), 12, False, BLACK, 0.12, 0.22, 5
         return "▪ " + col_emph(t[1:]), 12, False, BLACK, 0.12, 0.2, 5
     if t.startswith("•"):
-        return "• " + t[1:].strip(), 11.5, False, BLACK, 0.34, 0.16, 2
+        return "• " + t[1:].strip(), 11, False, BLACK, 0.34, 0.16, 2
     if t.startswith(("-", "–")):
         return "- " + t[1:].strip(), 11, False, DGRAY, 0.5, 0.14, 1
     if t.startswith("☞"):
@@ -500,7 +512,7 @@ def col_line(t: str):
         return t, 10, False, GRAY, 0.5, 0.0, 1
     if t.startswith("▷"):
         return t, 11, False, BLACK, 0.34, 0.17, 2
-    return t, 11.5, False, BLACK, 0.12, 0.0, 3
+    return t, 12, False, BLACK, 0.12, 0.0, 3
 
 
 class ColPen:
@@ -513,13 +525,13 @@ class ColPen:
     def lines(self, x, y, w, lines) -> float:
         k = self.k
         specs = [col_line(t) for t in lines]
-        h = sum(text_h(t, sz * k, w - left - 0.05, 1.1) + bf * k / 72 for t, sz, _, _, left, _, bf in specs) + 0.04
+        h = sum(text_h(t, csz(t, sz, k), w - left - 0.05, 1.1) + bf * k / 72 for t, sz, _, _, left, _, bf in specs) + 0.04
         if not self.measure:
             tf = tbox(self.s, x, y, w, h)
             for i, (t, sz, b, c, left, hang, bf) in enumerate(specs):
                 p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
                 para_fmt(p, 1.1, 0 if i == 0 else bf * k, hang=hang, left=left)
-                runs(p, t, sz * k, c, b, key=COL_KEY)
+                runs(p, t, csz(t, sz, k), c, b, key=COL_KEY)
         return h
 
     def caption(self, x, y, w, t) -> float:
@@ -527,12 +539,12 @@ class ColPen:
         h = 11 * k * 1.25 / 72 + 0.02
         if not self.measure:
             tf = tbox(self.s, x + 0.12, y, w - 0.12, h)
-            runs(tf.paragraphs[0], f"【 {t} 】", 10.5 * k, NAVY, True)
+            runs(tf.paragraphs[0], f"【 {t} 】", fs("l3", k, 11), NAVY, True)
         return h
 
     def table(self, x, y, w, rows) -> float:
         k = self.k
-        size = 10.5 * k
+        size = fs("table", k, 11)
         ncol = max(len(r) for r in rows)
         rows = [r + [""] * (ncol - len(r)) for r in rows]
         wts = [max(0.5, max(text_w(r[c], size) for r in rows) + 0.2) for c in range(ncol)]
@@ -597,13 +609,13 @@ class ColPen:
         heights = []
         for lab, lines in items:
             lines = [t if t.startswith(("•", "-", "–", "※", "*", "☞", "▷")) else "• " + re.sub(r"^[❍■○□◎▪§]\s*", "", t) for t in lines]
-            th = sum(text_h(col_line(t)[0], col_line(t)[1] * k, tw - 0.05, 1.1) + 2 * k / 72 for t in lines) + 0.06
+            th = sum(text_h(col_line(t)[0], csz(col_line(t)[0], col_line(t)[1], k), tw - 0.05, 1.1) + 2 * k / 72 for t in lines) + 0.06
             heights.append((lab, lines, max(th, 0.34 * k) + 0.08))
         h = sum(v[2] for v in heights) + 0.06
         if self.measure:
             return h + 0.08
         # 문장이 짧으면 오른쪽 공백이 남지 않게 상자 폭을 가장 긴 줄에 맞춘다(행마다 같은 폭)
-        longest = max((text_w(col_line(t)[0], col_line(t)[1] * k) * 1.08 for _, ls, _ in heights for t in ls), default=tw)
+        longest = max((text_w(col_line(t)[0], csz(col_line(t)[0], col_line(t)[1], k)) * 1.08 for _, ls, _ in heights for t in ls), default=tw)
         w = max(w * 0.4, min(w, lw + 0.2 + longest + 0.3))
         # 행마다 테두리 도형 하나: 글은 그 도형 자체의 글(왼쪽 여백 = 라벨 칸), 라벨 칸은 채운 도형
         yy = y
@@ -619,7 +631,7 @@ class ColPen:
                 tt, sz, bb, cc, _, hang, bf = col_line(t)
                 p = rtf.paragraphs[0] if i == 0 else rtf.add_paragraph()
                 para_fmt(p, 1.1, 0 if i == 0 else 2 * k, hang=hang if hang else 0.0, left=0.0)
-                runs(p, tt, sz * k, cc, bb, key=COL_KEY)
+                runs(p, tt, csz(tt, sz, k), cc, bb, key=COL_KEY)
             b = self.s.shapes.add_shape(MSO_SHAPE.RECTANGLE, I(x + 0.06), I(yy + 0.05), I(lw), I(rh - 0.1))
             _drop_style(b)
             b.fill.solid()
@@ -631,7 +643,7 @@ class ColPen:
             tf.word_wrap = True
             p = tf.paragraphs[0]
             para_fmt(p, 1.0, align=PP_ALIGN.CENTER)
-            runs(p, lab, (11 if text_w(lab, 11 * k) < lw - 0.1 else 9.5) * k, BLACK, True)
+            runs(p, lab, fs("circle", k, 11) if text_w(lab, fs("circle", k, 11)) < lw - 0.1 else 10, BLACK, True)
             yy += rh
         return h + 0.08
 
@@ -648,7 +660,7 @@ def col_section(pen: ColPen, sl: Slide, y: float, num: int | None) -> float:
     k, s = pen.k, pen.s
     y0 = y
     head, hl = col_heading(sl, num)
-    hsize, lsize = 14 * k, 13 * k
+    hsize = lsize = fs("l1", k, 14)   # 세로 양식 '1. 섹션 : 헤드라인' = 1단계(14~16pt)
     full = head + (" : " + hl.replace("**", "") if hl else "")
     one = text_w(head, hsize) + text_w(" : " + hl.replace("**", ""), lsize) if hl else text_w(head, hsize)
     nl = max(1, -(-one * 1.05 // (COL_BW - 0.1)))

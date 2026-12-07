@@ -375,6 +375,70 @@ def check_duplicates(prs) -> list[str]:
     return msgs
 
 
+def check_fonts(prs) -> list[str]:
+    """글자 크기 계층(font_rule): 정수 pt만, 맨 윗줄 헤드라인 18~20, ❍ 14~16, ▪·☞ 12~14, -·▷·*·※ 10~11,
+    • 10~14, 표 10~12, 원형 라벨 10~12. 제목 바(맨 위 0.8in)와 자리표시자는 제외."""
+    from font_rule import NAMES, LevelTracker, allowed
+    msgs = []
+    for sno, slide in enumerate(prs.slides, 1):
+        top_head = _top_headline(slide)
+        bad: dict = {}
+        track = LevelTracker()
+        for sh in sorted(_flat(slide.shapes), key=lambda x: ((x.top or 0), (x.left or 0))):
+            if sh.is_placeholder or sh.top is None or sh.top / EMU < 0.8:
+                continue
+            frames = []
+            if getattr(sh, "has_table", False) and sh.has_table:
+                frames = [("table", c.text_frame) for r in sh.table.rows for c in r.cells]
+            elif sh.has_text_frame:
+                kind = "circle" if _is_oval(sh) else ("head" if sh is top_head else None)
+                frames = [(kind, sh.text_frame)]
+            for kind, tf in frames:
+                for p in tf.paragraphs:
+                    t = p.text.strip()
+                    if not t:
+                        continue
+                    sizes = {r.font.size.pt for r in p.runs if r.font.size is not None}
+                    frac = [x for x in sizes if abs(x - round(x)) > 1e-6]
+                    if frac:
+                        bad.setdefault(("frac", None), []).append(f"{frac[0]:g}pt '{t[:12]}'")
+                    lv = kind or (track.resolve(t) if kind is None else None)
+                    if not lv or not sizes:
+                        continue
+                    lo, hi = allowed(lv)
+                    off = [x for x in sizes if not lo <= x <= hi]
+                    if off:
+                        bad.setdefault(("range", lv), []).append(f"{off[0]:g}pt '{t[:12]}'")
+        for (what, lv), items in bad.items():
+            ex = ", ".join(items[:3]) + (f" 외 {len(items) - 3}곳" if len(items) > 3 else "")
+            if what == "frac":
+                msgs.append(f"{sno}쪽: 소수점 글자 크기 {len(items)}곳 — 정수 pt만 사용: {ex}")
+            else:
+                lo, hi = allowed(lv)
+                name = NAMES.get(lv, "• 줄")
+                msgs.append(f"{sno}쪽: 글자 크기 계층 위반 — {name}는 {lo}~{hi}pt: {ex}")
+    return msgs
+
+
+def _top_headline(slide):
+    """맨 윗줄 헤드라인(첫 ❍ 묶음 위, 기호 없는 넓은 글)."""
+    items = sorted([sh for sh in _flat(slide.shapes) if not sh.is_placeholder and sh.has_text_frame
+                    and sh.top is not None and sh.text_frame.text.strip()], key=lambda x: x.top)
+    heads = [sh for sh in items if HEAD_RE.match(sh.text_frame.text)]
+    if not heads:
+        return None
+    for sh in items:
+        if sh.top >= heads[0].top:
+            break
+        t = sh.text_frame.text
+        if sh.top / EMU > 0.75 and not BULLET_RE.match(t[:1]) and (sh.width or 0) / EMU > 5.0 \
+                and not re.match(r"^\s*(\d+\s*/\s*\d+|[ⅠⅡⅢⅣⅤ]\.)", t):
+            numbox = [o for o in items if o is not sh and re.fullmatch(r"\s*\d+\s*", o.text_frame.text)
+                      and abs(o.top - sh.top) < 0.15 * EMU and o.left < sh.left]
+            return None if numbox else sh
+    return None
+
+
 def check_shapes(prs) -> list[str]:
     """도형 안 별도 텍스트 상자, 선이 채우기에 가려진 도형을 찾는다(상자 폭은 check_align: 표와 같은 시작·종료선)."""
     from line_style import A, P, _is_container, _is_textbox, _inside, _text, _visible, _xywh
@@ -532,8 +596,11 @@ def main():
         shapes_msgs = check_shapes(prs)
         layout = check_layout(prs) + check_duplicates(prs)
         shapes_msgs += check_align(prs) + check_headline(prs)
+        fonts = check_fonts(prs)
+        if fonts:
+            layout += fonts
         if layout:
-            print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴·중복 표기 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
+            print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴·중복 표기·글자 크기 계층 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
             print("\n".join("  - " + m for m in layout))
         if msgs:
             print(f"표·선 규칙 위반 {len(msgs)}곳 (python finalize_pptx.py 로 고칠 수 있음)")
@@ -549,14 +616,14 @@ def main():
             print("\n".join("  - " + m for m in shapes_msgs[:40]))
         if msgs or margins or orphans or shapes_msgs or layout:
             sys.exit(1)
-        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선, 도형·도표 시작·종료선 일직선, 중복 표기 없음, 헤드라인 가운데·한 줄 공백")
+        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선, 도형·도표 시작·종료선 일직선, 중복 표기 없음, 헤드라인 가운데·한 줄 공백, 글자 크기 계층(정수 pt, 헤드라인 18~20·❍ 14~16·2단계 12~14·3단계 10~11)")
         return
     unify_lines(prs)
     out = a.out or a.pptx
     prs.save(str(out))
     left = check(Presentation(str(out)))
     print(f"최종 처리 완료: {out}" + (f"  (남은 위반 {len(left)}곳)" if left else "  (위반 0)"))
-    layout = check_layout(Presentation(str(out))) + check_duplicates(Presentation(str(out)))
+    layout = check_layout(Presentation(str(out))) + check_duplicates(Presentation(str(out))) + check_fonts(Presentation(str(out)))
     if layout:   # 자동으로 고칠 수 없는 위반: 전달을 막는다
         print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴·중복 표기 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
         print("\n".join("  - " + m for m in layout))

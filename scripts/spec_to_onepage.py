@@ -84,6 +84,9 @@ BOTTOM_NOQUOTE = 7.12
 LEVEL1 = ("❍", "■", "○", "□", "◎")
 
 
+from font_rule import fs, whole  # noqa: E402  글자 크기 계층·정수 규칙
+
+
 def I(v: float) -> int:
     return int(Inches(v))
 
@@ -312,7 +315,13 @@ def lh(size: float, spacing: float = 1.2) -> float:
     return size * spacing * 1.2 / 72
 
 
-TEXT_SIZE = {"bullet": 12.5, "sub": 12, "arrow": 12, "small": 10.5, "plain": 12.5, "label": 11.5}
+TEXT_SIZE = {"bullet": 12.5, "sub": 11, "arrow": 11, "small": 10.5, "plain": 12.5, "label": 12}   # 기준값(배율 전)
+TEXT_LEVEL = {"bullet": "l2", "sub": "l3", "arrow": "l3", "small": "l3", "plain": "l2", "label": "l2"}
+
+
+def tsize(style: str, k: float) -> int:
+    """글 줄의 글자 크기: 계층 범위 안의 정수(font_rule)."""
+    return fs(TEXT_LEVEL[style], k, TEXT_SIZE[style])
 TEXT_HANG = {"bullet": 0.16, "sub": 0.3, "arrow": 0.16, "small": 0.0, "plain": 0.0, "label": 0.0}
 
 
@@ -326,7 +335,7 @@ def col_width_weights(rows, size):
 
 
 def table_geom(rows, width, k):
-    size = 10.5 * k
+    size = fs("table", k, 11)
     ws = col_width_weights(rows, size)
     tot = sum(ws)
     cw = [width * w / tot for w in ws]
@@ -343,7 +352,7 @@ def item_h(it: Item, width: float, k: float) -> float:
     if it.kind == "table":
         return sum(table_geom(it.rows, width, k)[1]) + 0.08
     if it.kind == "text":
-        size = TEXT_SIZE[it.style] * k
+        size = tsize(it.style, k)
         return n_lines(it.text, size, width - TEXT_HANG[it.style] - 0.1) * lh(size, 1.15) + 3 / 72
     return 0.0
 
@@ -382,18 +391,18 @@ BAR_H = 0.4
 def heading_h(sec, k):
     if sec.bar:
         return BAR_H * k + 0.04
-    size = 15 * k
+    size = fs("l1", k, 15)
     h = n_lines(sec.heading, size, HW) * lh(size, 1.0) + 0.06 if sec.heading else 0.0
     return h + leads_h(sec, k)
 
 
 def leads_h(sec, k):
-    size = 13 * k
+    size = fs("l2", k, 13)
     return sum(n_lines(t, size, HW - 0.35) * lh(size, 1.05) + 0.03 for t in sec.leads)
 
 
 def notes_h(sec, k):
-    size = 10.5 * k
+    size = fs("l3", k, 10.5)
     return sum(n_lines(n, size, BW) * lh(size, 1.0) for n in sec.notes)
 
 
@@ -417,7 +426,7 @@ def body_h(sec, k):
 
 
 def after_h(sec, k):
-    size = 13.5 * k
+    size = fs("l2", k, 13)
     return sum(n_lines(a, size, BW) * lh(size, 1.0) + 0.04 for a in sec.after)
 
 
@@ -425,15 +434,15 @@ def section_h(sec, k):
     return heading_h(sec, k) + notes_h(sec, k) + 0.04 + body_h(sec, k) + after_h(sec, k)
 
 
-HEAD_SIZE = 16
+HEAD_SIZE = 19   # 맨 윗줄 헤드라인 기준 크기(18~20pt 정수로 묶임)
 
 
 def headline_h(page: Page, k: float = 1.0) -> float:
     """헤드라인 줄 + 아래 가는 선 + 본문과의 한 줄 공백."""
     if not page.headline:
         return 0.0
-    size = HEAD_SIZE * min(k, 1.1)
-    return n_lines(page.headline, size, BW) * lh(size, 1.0) + 0.06 + lh(15 * k, 1.0)
+    size = fs("head", k, HEAD_SIZE)
+    return n_lines(page.headline, size, BW) * lh(size, 1.0) + 0.06 + lh(fs("l1", k, 15), 1.0)
 
 
 def avail(page: Page) -> float:
@@ -468,7 +477,7 @@ def runs(p, text, size, color=BLACK, bold=False):
         r = p.add_run()
         r.text = part
         f = r.font
-        f.size, f.bold, f.name = Pt(size), b, FONT
+        f.size, f.bold, f.name = Pt(whole(size)), b, FONT   # 소수점 크기 금지(font_rule)
         f.color.rgb = c
         rpr = r._r.get_or_add_rPr()
         for tag in ("a:latin", "a:ea"):
@@ -598,7 +607,7 @@ NUM_CELL = re.compile(r"^[\s△▲▼↑↓+\-−]?[\d,.]+\s*(%p?|점|억|천|�
 
 
 def draw_table(s, x, y, w, rows, k):
-    size = 10.5 * k
+    size = fs("table", k, 11)
     cw, hs = table_geom(rows, w, k)
     nc = len(cw)
     rows = [r + [""] * (nc - len(r)) for r in rows]
@@ -645,7 +654,7 @@ def draw_col(s, items, x, y, width, height, k):
         n = len(circs)
         for i, c in enumerate(circs):
             cy = y + height * (i + 0.5) / n
-            circle(s, x + 0.05 + d / 2, cy, d, c.text, c.style, 11 * min(k, 1.1))
+            circle(s, x + 0.05 + d / 2, cy, d, c.text, c.style, fs("circle", k, 11))
         x = x + d + 0.3
     # 내용을 세로 가운데로
     content_h = sum(item_h(it, inner, k) for it in items if it.kind != "circle")
@@ -658,7 +667,7 @@ def draw_col(s, items, x, y, width, height, k):
         tf = tbox(s, x, yy, inner, sum(item_h(t, inner, k) for t in run_text))
         for i, t in enumerate(run_text):
             p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-            size = TEXT_SIZE[t.style] * k
+            size = tsize(t.style, k)
             para_fmt(p, 1.15, 0 if i == 0 else 3, hang=TEXT_HANG[t.style])
             if t.style == "label":   # 【 제목 】 글자 — 같은 글 흐름 안의 한 문단(별도 상자 없음)
                 runs(p, f"【 {t.text.strip()} 】", size, NAVY, True)
@@ -679,7 +688,7 @@ def draw_col(s, items, x, y, width, height, k):
             continue
         cy = flush(cy)
         if it.kind == "label":
-            label_bar(s, x, cy, inner, 0.3 * k, it.text, 11.5 * k)
+            label_bar(s, x, cy, inner, 0.3 * k, it.text, fs("l2", k, 12))
             cy += 0.3 * k + 0.06
         elif it.kind == "table":
             cy += draw_table(s, x, cy, inner, it.rows, k) + 0.08
@@ -698,9 +707,9 @@ def draw_bar(s, text, no, y, k):
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
     para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.CENTER)
-    runs(tf.paragraphs[0], str(no), 14 * k, RGBColor(0xFF, 0xFF, 0xFF), True)
+    runs(tf.paragraphs[0], str(no), fs("l1", k, 14), RGBColor(0xFF, 0xFF, 0xFF), True)
     tf = tbox(s, 0.27 + h * 0.75 + 0.08, y, 10.2 - h * 0.75, h, MSO_ANCHOR.MIDDLE)
-    runs(tf.paragraphs[0], text, 15 * k, KEY, True)
+    runs(tf.paragraphs[0], text, fs("l1", k, 15), KEY, True)
     ln = s.shapes.add_connector(1, I(0.27), I(y + h + 0.01), I(10.56), I(y + h + 0.01))
     _drop_style(ln)
     ln.line.color.rgb = LINEC
@@ -714,9 +723,9 @@ def fit_box_width(items, k) -> float:
     longest = 0.0
     for it in items:
         if it.kind == "text":
-            longest = max(longest, text_w(it.text, TEXT_SIZE[it.style] * k) * 1.08 + TEXT_HANG[it.style])
+            longest = max(longest, text_w(it.text, tsize(it.style, k)) * 1.08 + TEXT_HANG[it.style])
         elif it.kind == "label":
-            longest = max(longest, text_w(f"【 {it.text} 】", 11.5 * k) * 1.08)
+            longest = max(longest, text_w(f"【 {it.text} 】", fs("l2", k, 12)) * 1.08)
     need = longest + (0.66 * min(k, 1.15) + 0.3 if circ else 0) + 0.45
     return max(BW * 0.3, min(BW, need))
 
@@ -724,7 +733,7 @@ def fit_box_width(items, k) -> float:
 def draw_section(s, sec: Section, y, k, extra, bar_no=0):
     if sec.bar:
         return draw_bar(s, sec.bar, bar_no, y, k)
-    size = 15 * k
+    size = fs("l1", k, 15)
     if sec.heading:
         hh = heading_h(sec, k) - leads_h(sec, k)
         tf = tbox(s, HX, y, HW, hh)
@@ -733,7 +742,7 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
         runs(p, sec.heading, size, bold=True)
         y += hh
     for t in sec.leads:
-        lsz = 13 * k
+        lsz = fs("l2", k, 13)
         h = n_lines(t, lsz, HW - 0.35) * lh(lsz, 1.05) + 0.03
         tf = tbox(s, HX + 0.25, y, HW - 0.25, h)
         p = tf.paragraphs[0]
@@ -741,9 +750,9 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
         runs(p, t, lsz)
         y += h
     for n in sec.notes:
-        nh = n_lines(n, 10.5 * k, BW) * lh(10.5 * k, 1.0)
+        nh = n_lines(n, fs("l3", k, 10.5), BW) * lh(fs("l3", k, 10.5), 1.0)
         tf = tbox(s, BX, y, BW, nh)
-        runs(tf.paragraphs[0], n, 10.5 * k, GRAY)
+        runs(tf.paragraphs[0], n, fs("l3", k, 10.5), GRAY)
         y += nh
     y += 0.04
     if any(sec.cols):
@@ -772,9 +781,9 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
                 draw_col(s, c, x, y, w, bh, k)
         y += bh
     for a in sec.after:
-        ah = n_lines(a, 13.5 * k, BW) * lh(13.5 * k, 1.0) + 0.04
+        ah = n_lines(a, fs("l2", k, 13), BW) * lh(fs("l2", k, 13), 1.0) + 0.04
         tf = tbox(s, BX, y + 0.02, BW, ah)
-        runs(tf.paragraphs[0], a, 13.5 * k, bold=True)
+        runs(tf.paragraphs[0], a, fs("l2", k, 13), bold=True)
         y += ah
     return y
 
@@ -877,7 +886,7 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
         # 그래도 남으면(내용이 가벼운 장) 본문 덩어리를 세로 가운데로: 위·아래 여백을 같게
         y = TOP + (left_over / 2 if left_over > 0.2 else 0.0)
         if pg.headline:
-            hs = HEAD_SIZE * min(k, 1.1)
+            hs = fs("head", k, HEAD_SIZE)
             hh = n_lines(pg.headline, hs, BW) * lh(hs, 1.0)
             tf = tbox(s, BX, y, BW, hh, MSO_ANCHOR.MIDDLE)
             para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.CENTER)   # 기호 없는 맨 윗줄 헤드라인은 가운데 정렬
