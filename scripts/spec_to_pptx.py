@@ -173,7 +173,7 @@ def parse_spec(text: str) -> Spec:
 # ── 텍스트 유틸 ─────────────────────────────────────────────────────────
 def _set_font(run, size: float, color: RGBColor = C_TEXT, bold: bool = False, italic: bool = False):
     f = run.font
-    f.size = Pt(size)
+    f.size = Pt(int(size + 0.5))   # 소수점 크기 금지(font_rule)
     f.bold = bold
     f.italic = italic
     f.color.rgb = color
@@ -220,13 +220,13 @@ def line_style(s: str) -> dict:
     if s.startswith(LEVEL2):
         return dict(size=13, bold=False, indent=1, color=C_TEXT, space=2)
     if s.startswith(LEVEL3):
-        return dict(size=12, bold=False, indent=2, color=C_TEXT, space=1)
+        return dict(size=11, bold=False, indent=2, color=C_TEXT, space=1)   # 3단계 10~11pt
     if s.startswith("☞"):
-        return dict(size=13.5, bold=True, indent=0, color=C_DARK, space=6)
+        return dict(size=13, bold=True, indent=0, color=C_DARK, space=6)
     if s.startswith("※"):
         return dict(size=11, bold=False, indent=0, color=C_GRAY, space=2)
     if s.startswith("▷"):
-        return dict(size=12.5, bold=False, indent=1, color=C_TEXT, space=2)
+        return dict(size=11, bold=False, indent=1, color=C_TEXT, space=2)   # ▷ 3단계
     return dict(size=13, bold=False, indent=0, color=C_TEXT, space=2)
 
 
@@ -388,13 +388,13 @@ def render_body(prs, sl: Slide, page: str):
         hl_lines = est_lines(sl.headline, 52)
         h = Inches(0.36) * hl_lines + Inches(0.1)
         _, tf = textbox(s, MARGIN, y, CONTENT_W, h, MSO_ANCHOR.MIDDLE)
-        add_runs(tf.paragraphs[0], sl.headline, 17, C_HL, True, emph=C_HL)
+        add_runs(tf.paragraphs[0], sl.headline, 18, C_HL, True, emph=C_HL)   # 맨 윗줄 헤드라인 18~20pt
         y += h + Inches(0.04)
         hline(s, MARGIN, y, CONTENT_W, C_HL, 0.75)
         y += Inches(0.1)
     if sl.subline:
         _, tf = textbox(s, MARGIN, y, CONTENT_W, Inches(0.36))
-        add_runs(tf.paragraphs[0], sl.subline, 13.5, C_DARK)
+        add_runs(tf.paragraphs[0], sl.subline, 13, C_DARK)
         y += Inches(0.42)
 
     # 하단 영역 계산
@@ -457,7 +457,7 @@ def render_body(prs, sl: Slide, page: str):
     fy = body_bottom + Inches(0.05)
     for fn in sl.footnotes:
         _, tf = textbox(s, MARGIN, fy, CONTENT_W, Inches(0.24))
-        add_runs(tf.paragraphs[0], fn, 9.5, C_GRAY)
+        add_runs(tf.paragraphs[0], fn, 10, C_GRAY)
         fy += Inches(0.24)
     # ⑤ 하단 따옴표 문장
     if False and sl.bottom:  # 하단 따옴표 문장 금지
@@ -466,7 +466,7 @@ def render_body(prs, sl: Slide, page: str):
         _, tf = textbox(s, MARGIN, by + Inches(0.02), CONTENT_W, bottom_h, MSO_ANCHOR.MIDDLE)
         p = tf.paragraphs[0]
         p.alignment = PP_ALIGN.CENTER
-        add_runs(p, f"“{sl.bottom}”", 13.5, C_DARK, True)
+        add_runs(p, f"“{sl.bottom}”", 13, C_DARK, True)
     if sl.visual:
         tag = rect(s, SLIDE_W - MARGIN - Inches(1.6), bar_h + Inches(0.02), Inches(1.6), Inches(0.22), None)
         tf = tag.text_frame

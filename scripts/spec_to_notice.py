@@ -47,6 +47,7 @@ from pptx.util import Inches, Pt
 import sys as _s, pathlib as _p
 _s.path.insert(0, str(_p.Path(__file__).resolve().parent))
 from line_style import unify_lines  # noqa: E402  선 색 #A6A6A6, 외곽 1pt, 내부 0.25pt
+from font_rule import fs, level_of, whole  # noqa: E402  글자 크기 계층·정수 규칙
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -63,7 +64,13 @@ W_IN, H_IN = 10.83, 7.5
 MX, TOP, BOTTOM = 0.3, 0.28, 7.25
 
 # 기본 글자 크기(pt) — k 배율로 함께 늘고 준다
-SIZE = {"msg": 19, "l1": 15.5, "sub": 14, "foot": 11, "table": 12, "tail": 13.5}
+SIZE = {"msg": 19, "l1": 15, "sub": 13, "foot": 11, "table": 12, "tail": 14}   # 기준값(배율 전)
+SIZE_LEVEL = {"msg": "head", "l1": "l1", "sub": "l2", "foot": "l3", "table": "table", "tail": "l1"}
+
+
+def nsize(kind: str, k: float) -> int:
+    """안내문 블록의 글자 크기: 계층 범위 안의 정수(font_rule)."""
+    return fs(SIZE_LEVEL[kind], k, SIZE[kind])
 INDENT = {"l1": 0.0, "sub": 0.42, "foot": 0.45}
 
 
@@ -155,7 +162,7 @@ def line_h(size):
 
 
 def table_geom(rows, width, k):
-    size = SIZE["table"] * k
+    size = nsize("table", k)
     nc = max(len(r) for r in rows)
     first = max(text_w(r[0], size) for r in rows) + 0.25
     first = min(max(first, width * 0.14), width * 0.3)
@@ -171,12 +178,12 @@ def table_geom(rows, width, k):
 def blk_h(b: Blk, k):
     w = W_IN - 2 * MX
     if b.kind == "msg":
-        return n_lines(b.text, SIZE["msg"] * k, w - 0.4) * line_h(SIZE["msg"] * k) + 0.36 * k
+        return n_lines(b.text, nsize("msg", k), w - 0.4) * line_h(nsize("msg", k)) + 0.36 * k
     if b.kind == "table":
         return sum(table_geom(b.rows, w, k)[1])
     if b.kind == "hr":
         return 0.02
-    size = SIZE["tail" if b.kind == "tail" else b.kind] * k
+    size = nsize("tail" if b.kind == "tail" else b.kind, k)
     ww = w - INDENT.get(b.kind, 0.0) - 0.35 - (text_w(b.right, size) + 0.2 if b.right else 0)
     return n_lines(b.text, size, ww) * line_h(size)
 
@@ -213,7 +220,7 @@ def runs(p, text, size, color=BLACK, bold=False):
         r = p.add_run()
         r.text = part
         f = r.font
-        f.size, f.bold, f.name = Pt(size), b, FONT
+        f.size, f.bold, f.name = Pt(whole(size)), b, FONT   # 소수점 크기 금지(font_rule)
         f.color.rgb = c
         rpr = r._r.get_or_add_rPr()
         for tag in ("a:latin", "a:ea"):
@@ -275,7 +282,7 @@ def draw_table(s, x, y, w, rows, k):
         tblPr.set(a, "0")
     for j, c in enumerate(cw):
         tbl.columns[j].width = Inches(c)
-    size = SIZE["table"] * k
+    size = nsize("table", k)
     for i, row in enumerate(rows):
         tbl.rows[i].height = Inches(hs[i])
         for j, val in enumerate(row):
@@ -343,7 +350,7 @@ def build(spec: Path, out: Path, template: Path | None):
             tf.vertical_anchor = MSO_ANCHOR.MIDDLE
             p = tf.paragraphs[0]
             p.alignment = PP_ALIGN.CENTER
-            runs(p, b.text, SIZE["msg"] * k, NAVY, False)
+            runs(p, b.text, nsize("msg", k), NAVY, False)
         elif b.kind == "table":
             draw_table(s, MX, y, w, b.rows, k)
         elif b.kind == "hr":
@@ -352,7 +359,7 @@ def build(spec: Path, out: Path, template: Path | None):
             ln.line.color.rgb = RGBColor(0xBF, 0xBF, 0xBF)
             ln.line.width = Pt(0.75)
         else:
-            size = SIZE["tail" if b.kind == "tail" else b.kind] * k
+            size = nsize("tail" if b.kind == "tail" else b.kind, k)
             ind = INDENT.get(b.kind, 0.0)
             rw = text_w(b.right, size) + 0.2 if b.right else 0.0
             if b.kind in ("l1", "tail"):

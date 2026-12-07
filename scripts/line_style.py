@@ -222,10 +222,23 @@ def raise_outlines(slide):
         tree.append(e)
 
 
+def round_font_sizes(slide) -> int:
+    """소수점 글자 크기(12.5pt 등)를 정수 pt로 반올림한다(font_rule: 소수점 크기 금지)."""
+    n = 0
+    for tag in ("rPr", "endParaRPr", "defRPr"):
+        for el in slide._element.iter(f"{A}{tag}"):
+            sz = el.get("sz")
+            if sz and int(sz) % 100:
+                el.set("sz", str((int(sz) + 50) // 100 * 100))
+                n += 1
+    return n
+
+
 def unify_lines(prs):
-    """최종 처리: 도형 안 글 합치기 → 선·표 규격 → 도형 선 맨 위로."""
+    """최종 처리: 도형 안 글 합치기 → 선·표 규격 → 도형 선 맨 위로 → 글자 크기 정수화."""
     for slide in prs.slides:
         merge_text_into_shapes(slide)
         for sh in slide.shapes:
             _shape(sh)
         raise_outlines(slide)
+        round_font_sizes(slide)
