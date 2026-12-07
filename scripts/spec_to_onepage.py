@@ -111,6 +111,7 @@ class Section:
 @dataclass
 class Page:
     title: str = ""
+    headline: str = ""     # 맨 윗줄 헤드라인(기호 없음): 가운데 정렬 + 아래 가는 선 + 본문과 한 줄 공백
     sections: list = field(default_factory=list)
     quote: str = ""
 
@@ -131,7 +132,7 @@ def parse(path: Path):
     meta, body = _front(path.read_text(encoding="utf-8"))
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
     title = meta.get("title", path.stem)
-    pages = [Page(title=title)]
+    pages = [Page(title=title, headline=meta.get("headline", ""))]
     explicit_break = False
     sec: Section | None = None
     table: list | None = None
@@ -182,6 +183,9 @@ def parse(path: Path):
             sec = Section(heading="")
             sec._chapter = re.sub(r"\s*@ppt-master\s*$", "", ln[3:].strip())  # type: ignore[attr-defined]
             pages[-1].sections.append(sec)
+            continue
+        if ln.startswith(("HEAD:", "헤드라인:")):   # 장 맨 윗줄 헤드라인(기호 없음)
+            pages[-1].headline = ln.split(":", 1)[1].strip()
             continue
         if ln.startswith("HL:"):
             ensure_sec().heading = "❍ " + ln[3:].strip()
@@ -366,10 +370,10 @@ def split_ratio(sec: Section) -> float:
 
 def col_widths(sec: Section):
     if len(sec.cols) == 1:
-        return [BW - 0.2]
+        return [BW]          # 도형·도표의 시작·종료선 = 본문 폭(BX ~ BX+BW)으로 일직선
     r = split_ratio(sec)
     lw = BW * r
-    return [lw - 0.2, BW - lw - 0.2]
+    return [lw - 0.1, BW - lw - 0.1]   # 왼쪽 단은 BX에서 시작, 오른쪽 단은 BX+BW에서 끝(시작·종료선 일직선)
 
 
 BAR_H = 0.4
@@ -421,6 +425,17 @@ def section_h(sec, k):
     return heading_h(sec, k) + notes_h(sec, k) + 0.04 + body_h(sec, k) + after_h(sec, k)
 
 
+HEAD_SIZE = 16
+
+
+def headline_h(page: Page, k: float = 1.0) -> float:
+    """헤드라인 줄 + 아래 가는 선 + 본문과의 한 줄 공백."""
+    if not page.headline:
+        return 0.0
+    size = HEAD_SIZE * min(k, 1.1)
+    return n_lines(page.headline, size, BW) * lh(size, 1.0) + 0.06 + lh(15 * k, 1.0)
+
+
 def avail(page: Page) -> float:
     return BOTTOM_NOQUOTE - TOP   # 하단 따옴표 문장은 그리지 않는다
 
@@ -433,11 +448,11 @@ def fit(page: Page):
     """장이 꽉 차는 가장 큰 배율과 남는 높이를 돌려준다. 넘치면 (None, 초과량)."""
     n = len(page.sections)
     for k in SCALES:
-        need = sum(section_h(s, k) for s in page.sections) + GAP * (n - 1)
+        need = headline_h(page, k) + sum(section_h(s, k) for s in page.sections) + GAP * (n - 1)
         if need <= avail(page):
             return k, avail(page) - need
     k = SCALES[-1]
-    return None, sum(section_h(s, k) for s in page.sections) + GAP * (n - 1) - avail(page)
+    return None, headline_h(page, k) + sum(section_h(s, k) for s in page.sections) + GAP * (n - 1) - avail(page)
 
 
 # ── 그리기 유틸 (견본 규격) ───────────────────────────────────────────
@@ -744,11 +759,11 @@ def draw_section(s, sec: Section, y, k, extra, bar_no=0):
                     outline_box(s, bx, y, bw, bh)
                     draw_col(s, c, bx + 0.12, y + 0.12, bw - 0.24, bh - 0.22, k)
             else:
-                bw = fit_box_width(sec.cols[0], k)   # 문장이 짧으면 오른쪽 공백 없이 상자 폭을 줄인다
+                bw = BW   # 상자도 표와 같은 시작·종료선(본문 폭). 글이 짧으면 상자를 줄이지 말고 문장을 보강하거나 박스 없이 쓴다
                 outline_box(s, BX, y, bw, bh)
                 draw_col(s, sec.cols[0], BX + 0.12, y + 0.12, bw - 0.24, bh - 0.22, k)
         else:  # 박스 없이: 표·도표는 원래 모양 그대로, 좌우 단이면 가운데 점선만
-            xs = [BX + 0.1]
+            xs = [BX]
             if len(sec.cols) > 1:
                 lw = BW * split_ratio(sec)
                 dashed_v(s, BX + lw, y + 0.05, y + bh - 0.05)
@@ -779,14 +794,14 @@ def paginate(pages, want, explicit):
             cur.append(sct)
             acc += h
         out.append(cur)
-        pages = [Page(title=p0.title, sections=c) for c in out]
+        pages = [Page(title=p0.title, sections=c, headline=p0.headline if i == 0 else "") for i, c in enumerate(out)]
         pages[-1].quote = p0.quote
     # 넘치는 장은 묶음 단위로 다음 장으로 넘긴다
     res = []
     for p in pages:
         queue = list(p.sections)
         while queue:
-            np_ = Page(title=p.title, quote="")
+            np_ = Page(title=p.title, quote="", headline="" if res and res[-1].title == p.title and res[-1].headline == p.headline else p.headline)
             while queue:
                 np_.sections.append(queue.pop(0))
                 np_.quote = p.quote if not queue else ""
@@ -854,10 +869,24 @@ def build(spec: Path, out: Path, template: Path, want: int | None):
         n = len(pg.sections)
         boxes = [i for i, sc in enumerate(pg.sections) if has_box(sc)]  # 남는 높이는 박스에만(표 아래 빈칸 방지)
         # 남는 높이: 묶음 사이 간격(최대 0.15)과 박스 높이에 나눠 꽉 채운다
-        gap_add = min(0.15, spare * 0.4 / max(n - 1, 1)) if n > 1 else 0.0
+        # 박스가 없으면 남는 높이를 받을 곳이 묶음 사이뿐이므로 간격에 더 나눈다(아래만 비지 않게)
+        gap_add = (min(0.15, spare * 0.4 / max(n - 1, 1)) if boxes else min(0.6, spare / max(n - 1, 1))) if n > 1 else 0.0
         rest = spare - gap_add * (n - 1)
         box_add = min(0.45, rest / len(boxes)) if boxes else 0.0  # 너무 크면 빈 박스가 되므로 상한
-        y = TOP
+        left_over = rest - box_add * len(boxes)
+        # 그래도 남으면(내용이 가벼운 장) 본문 덩어리를 세로 가운데로: 위·아래 여백을 같게
+        y = TOP + (left_over / 2 if left_over > 0.2 else 0.0)
+        if pg.headline:
+            hs = HEAD_SIZE * min(k, 1.1)
+            hh = n_lines(pg.headline, hs, BW) * lh(hs, 1.0)
+            tf = tbox(s, BX, y, BW, hh, MSO_ANCHOR.MIDDLE)
+            para_fmt(tf.paragraphs[0], 1.0, align=PP_ALIGN.CENTER)   # 기호 없는 맨 윗줄 헤드라인은 가운데 정렬
+            runs(tf.paragraphs[0], pg.headline, hs, KEY, True)
+            ln_ = s.shapes.add_connector(1, I(BX), I(y + hh + 0.03), I(BX + BW), I(y + hh + 0.03))
+            _drop_style(ln_)
+            ln_.line.color.rgb = LINEC
+            ln_.line.width = Pt(0.75)
+            y += headline_h(pg, k)        # 헤드라인과 본문 사이 한 줄 공백
         bar_no = 0
         for i, sec in enumerate(pg.sections):
             if sec.bar:

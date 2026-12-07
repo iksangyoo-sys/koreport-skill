@@ -247,8 +247,136 @@ def check_orphans(prs) -> list[str]:
     return msgs
 
 
+def check_align(prs) -> list[str]:
+    """도형(테두리 박스)·도표(표)의 왼쪽 시작선과 오른쪽 종료선이 일직선인지 본다.
+    본문의 박스·표 중 가장 왼쪽 시작선 L0와 가장 오른쪽 종료선 R0를 기준으로,
+    혼자 한 줄을 차지하는 도형·도표는 L0와 R0에 모두 닿아야 하고,
+    좌우로 나란히 놓인 것은 왼쪽 것은 L0에, 오른쪽 것은 R0에 닿아야 한다(허용 0.06in)."""
+    from line_style import P, _is_textbox, _visible, _xywh, _inside
+    msgs = []
+    tol = 0.06
+    for sno, slide in enumerate(prs.slides, 1):
+        tree = slide.shapes._spTree
+        cand = []
+        for e in tree:
+            if e.tag == f"{P}graphicFrame" and e.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}tbl") is not None:
+                off, ext = e.find(f"{P}xfrm/{{http://schemas.openxmlformats.org/drawingml/2006/main}}off"), e.find(f"{P}xfrm/{{http://schemas.openxmlformats.org/drawingml/2006/main}}ext")
+                if off is None or ext is None:
+                    continue
+                gw = sum(int(c.get("w")) for c in e.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}gridCol")) or int(ext.get("cx"))
+                r = (int(off.get("x")), int(off.get("y")), int(off.get("x")) + gw, int(off.get("y")) + int(ext.get("cy")))
+            elif e.tag == f"{P}sp" and not _is_textbox(e):
+                spPr = e.find(f"{P}spPr")
+                g = e.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom")
+                if spPr is None or not _visible(spPr, "ln") or (g is not None and g.get("prst") in ("ellipse", "flowChartConnector")):
+                    continue
+                r = _xywh(e)
+            else:
+                continue
+            if r and r[1] / EMU > 0.8 and (r[2] - r[0]) / EMU > 1.5:
+                cand.append(r)
+        cand = [r for r in cand if not any(o is not r and _inside(r, o) for o in cand)]
+        if len(cand) < 2:
+            continue
+        L0 = min(r[0] for r in cand) / EMU
+        R0 = max(r[2] for r in cand) / EMU
+        for r in cand:
+            x0, x1 = r[0] / EMU, r[2] / EMU
+            beside = [o for o in cand if o is not r and min(o[3], r[3]) - max(o[1], r[1]) > 0.1 * EMU]
+            if not beside:
+                bad = abs(x0 - L0) > tol or abs(x1 - R0) > tol
+            elif all(o[0] >= r[2] - tol * EMU for o in beside):      # 왼쪽 것
+                bad = abs(x0 - L0) > tol
+            elif all(o[2] <= r[0] + tol * EMU for o in beside):      # 오른쪽 것
+                bad = abs(x1 - R0) > tol
+            else:
+                bad = False
+            if bad:
+                msgs.append(f"{sno}쪽: 도형·도표 시작·종료선 불일치 (y {r[1] / EMU:.2f}in: {x0:.2f}~{x1:.2f}in, 기준 {L0:.2f}~{R0:.2f}in) — 박스·표의 왼쪽·오른쪽 선을 일직선으로")
+    return msgs
+
+
+def check_headline(prs) -> list[str]:
+    """맨 윗줄 헤드라인(기호 없는 첫 줄)은 가운데 정렬, 헤드라인과 본문(첫 ❍ 묶음) 사이는 한 줄 공백."""
+    from pptx.enum.text import PP_ALIGN
+    msgs = []
+    for sno, slide in enumerate(prs.slides, 1):
+        items = []
+        for sh in _flat(slide.shapes):
+            if sh.is_placeholder or not sh.has_text_frame or sh.top is None or not sh.text_frame.text.strip():
+                continue
+            items.append((sh.top / EMU, sh))
+        items.sort(key=lambda t: t[0])
+        heads = [t for t in items if HEAD_RE.match(t[1].text_frame.text)]
+        if not heads:
+            continue
+        first_head = heads[0]
+        tops = [t for t in items if 0.75 < t[0] < first_head[0] and not BULLET_RE.match(t[1].text_frame.text[:1])
+                and not re.match(r"^\s*(\d+\s*/\s*\d+|[ⅠⅡⅢⅣⅤ]\.)", t[1].text_frame.text)
+                and sh_width(t[1]) > 5.0]
+        if not tops:
+            continue
+        top, sh = tops[0]
+        # 번호 소제목 바('1 ~~~': 같은 높이 왼쪽에 숫자 칸)는 헤드라인이 아니다
+        numbox = [o for _, o in items if o is not sh and re.fullmatch(r"\s*\d+\s*", o.text_frame.text)
+                  and abs(o.top - sh.top) < 0.15 * EMU and o.left < sh.left]
+        if numbox:
+            continue
+        al = sh.text_frame.paragraphs[0].alignment
+        if al != PP_ALIGN.CENTER:
+            msgs.append(f"{sno}쪽: 맨 윗줄 헤드라인이 가운데 정렬이 아님 — 기호 없는 헤드라인은 가운데 정렬: '{sh.text_frame.text[:20]}…'")
+        size = next((r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size), 16)
+        gap = first_head[0] - (sh.top + sh.height) / EMU
+        if gap < size / 72 * 0.9:
+            msgs.append(f"{sno}쪽: 헤드라인과 본문 사이 공백 {gap:.2f}in — 한 줄({size / 72:.2f}in 이상) 띄울 것")
+    return msgs
+
+
+def sh_width(sh) -> float:
+    return (sh.width or 0) / EMU
+
+
+def check_duplicates(prs) -> list[str]:
+    """★ 중복 표기: 원형 라벨이 묶음 라벨을 되풀이하거나, 표제(【…】)의 낱말이 바로 아래 표 머리 행에 다 있는 경우."""
+    from spec_lint import _tokens, _covered
+    msgs = []
+    key = lambda t: re.sub(r"[\s·ㆍ/,.()【】]", "", t)
+    for sno, slide in enumerate(prs.slides, 1):
+        shapes = [sh for sh in _flat(slide.shapes) if sh.top is not None and not sh.is_placeholder]
+        heads = sorted([sh for sh in shapes if sh.has_text_frame and HEAD_RE.match(sh.text_frame.text)], key=lambda x: x.top)
+        for i, h in enumerate(heads):
+            bot = heads[i + 1].top if i + 1 < len(heads) else 10 ** 12
+            m = re.match(r"^\s*[❍○■□◎]\s*([^:：]{1,14}?)\s*[:：](.*)$", h.text_frame.text)
+            if not m:
+                continue
+            label, rest = key(m.group(1)), m.group(2)
+            region = [sh for sh in shapes if h.top < sh.top < bot]
+            for sh in region:
+                if sh.has_text_frame and _is_oval(sh) and key(sh.text_frame.text) == label:
+                    msgs.append(f"{sno}쪽: 중복 표기 — 원형 라벨 '{sh.text_frame.text.strip()}'이 묶음 라벨을 되풀이함")
+            tables = [sh for sh in region if getattr(sh, "has_table", False) and sh.has_table]
+            for sh in region:
+                if not sh.has_text_frame:
+                    continue
+                for p in sh.text_frame.paragraphs:
+                    t = p.text.strip()
+                    if not (t.startswith("【") and t.endswith("】")):
+                        continue
+                    title = t.strip("【】 ")
+                    if re.search(r"단위|기준|출처|\d", title):
+                        continue
+                    below = [tb for tb in tables if tb.top >= sh.top]
+                    if len(below) != 1:
+                        continue
+                    hdr = " ".join(c.text for c in below[0].table.rows[0].cells)
+                    toks = _tokens(title)
+                    if toks and all(_covered(w, _tokens(hdr) | _tokens(rest), hdr + rest) for w in toks):
+                        msgs.append(f"{sno}쪽: 중복 표기 — 표제 【{title}】는 표 머리 행·묶음 문장으로 충분함, 지울 것")
+    return msgs
+
+
 def check_shapes(prs) -> list[str]:
-    """도형 안 별도 텍스트 상자, 글이 짧아 오른쪽이 크게 빈 도형, 선이 채우기에 가려진 도형을 찾는다."""
+    """도형 안 별도 텍스트 상자, 선이 채우기에 가려진 도형을 찾는다(상자 폭은 check_align: 표와 같은 시작·종료선)."""
     from line_style import A, P, _is_container, _is_textbox, _inside, _text, _visible, _xywh
     msgs = []
     for sno, slide in enumerate(prs.slides, 1):
@@ -276,19 +404,6 @@ def check_shapes(prs) -> list[str]:
                               and _xywh(x)[1] <= r[1] + 9144 and _xywh(x)[3] >= r[1] and _xywh(x)[0] < r[2] and _xywh(x)[2] > r[0]]
                 if later_fill:
                     msgs.append(f"{sno}쪽: 테두리 위에 채운 도형이 겹쳐 선이 가려짐 — 도형 선을 맨 위로")
-            # 글이 든 테두리 도형: 가장 긴 줄이 도형 폭의 55% 미만이면 오른쪽 공백
-            if _text(e) and _visible(spPr, "ln") and (r[2] - r[0]) / EMU > 3.0:
-                bpr = e.find(f"{P}txBody/{A}bodyPr")
-                lI = int(bpr.get("lIns", "91440")) if bpr is not None else 91440
-                rI = int(bpr.get("rIns", "91440")) if bpr is not None else 91440
-                avail = ((r[2] - r[0]) - lI - rI) / EMU
-                longest = 0.0
-                for p_el in e.iter(f"{A}p"):
-                    t = "".join(x.text or "" for x in p_el.iter(f"{A}t"))
-                    sz = next((int(rp.get("sz")) / 100 for rp in p_el.iter(f"{A}rPr") if rp.get("sz")), 12)
-                    longest = max(longest, sum(1.0 if ord(c) > 0x2E80 else 0.55 for c in t) * sz / 72)
-                if avail > 0 and longest / avail < 0.55:
-                    msgs.append(f"{sno}쪽: 상자 글이 짧아 오른쪽이 {1 - longest / avail:.0%} 빔 — 상자 폭을 줄이거나 문장을 보강할 것: '{_text(e)[:16]}…'")
     return msgs
 
 
@@ -415,9 +530,10 @@ def main():
         margins = check_margins(prs)
         orphans = check_orphans(prs)
         shapes_msgs = check_shapes(prs)
-        layout = check_layout(prs)
+        layout = check_layout(prs) + check_duplicates(prs)
+        shapes_msgs += check_align(prs) + check_headline(prs)
         if layout:
-            print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
+            print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴·중복 표기 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
             print("\n".join("  - " + m for m in layout))
         if msgs:
             print(f"표·선 규칙 위반 {len(msgs)}곳 (python finalize_pptx.py 로 고칠 수 있음)")
@@ -433,16 +549,16 @@ def main():
             print("\n".join("  - " + m for m in shapes_msgs[:40]))
         if msgs or margins or orphans or shapes_msgs or layout:
             sys.exit(1)
-        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선·상자 폭")
+        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선, 도형·도표 시작·종료선 일직선, 중복 표기 없음, 헤드라인 가운데·한 줄 공백")
         return
     unify_lines(prs)
     out = a.out or a.pptx
     prs.save(str(out))
     left = check(Presentation(str(out)))
     print(f"최종 처리 완료: {out}" + (f"  (남은 위반 {len(left)}곳)" if left else "  (위반 0)"))
-    layout = check_layout(Presentation(str(out)))
+    layout = check_layout(Presentation(str(out))) + check_duplicates(Presentation(str(out)))
     if layout:   # 자동으로 고칠 수 없는 위반: 전달을 막는다
-        print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
+        print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴·중복 표기 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
         print("\n".join("  - " + m for m in layout))
         sys.exit(1)
 

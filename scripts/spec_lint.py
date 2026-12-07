@@ -15,6 +15,8 @@ koreport-skill — 문안(report_spec.md / onepage_spec.md / notice_spec.md) '�
   9. 좌우 단 모양 불일치      표 옆에 원형 라벨·문장 등 다른 모양, '||60' 같은 비율 지정
   8. 하단 따옴표 문장        장 맨 아래 "…" 문장(결론처럼 보여 쓰지 않음)
   7. 원형 라벨·라벨 바 남발    의미 없는 1~2글자 원형 라벨, 라벨이 장마다 4개 초과
+  11. ★ 중복 표기 (렌더링 중단) 묶음 라벨('❍ 현실태 :')을 원형 라벨·▪/• 라벨로 되풀이,
+                               표 머리 행·묶음 문장만으로 뜻이 통하는 【표제】, 헤드라인과 같은 묶음 문장
 
 사용법:
     python spec_lint.py <spec.md>        # 경고 출력, 경고가 있으면 종료 코드 1
@@ -108,7 +110,7 @@ def lint_text(text: str) -> list[str]:
                     continue
                 seen.add(v + (u or "").strip())
             nums.update(seen)
-        if s.startswith(("❍", "■", "○", "□", "▪", "☞", "HL:")) or (s[:1] in "\"“" and len(s) > 2):
+        if s.startswith(("❍", "■", "○", "□", "▪", "☞", "HL:", "HEAD:")) or (s[:1] in "\"“" and len(s) > 2):
             key = _norm(s.replace("HL:", "").split(":", 1)[-1] if s.startswith(("❍", "■", "○", "□", "▪")) else s.replace("HL:", ""))
             if len(key) >= 8:
                 if key in claims:
@@ -119,7 +121,66 @@ def lint_text(text: str) -> list[str]:
     for k, c in nums.items():
         if c >= 3:
             msgs.append(f"[전체] 수치 '{k}'를 본문에서 {c}번 반복 — 표나 한 문장에만 두고 나머지는 해석으로 바꿀 것")
-    return msgs + lint_side_by_side(body) + lint_bundle(body)
+    return msgs + lint_side_by_side(body) + lint_bundle(body) + lint_duplicates(body)
+
+
+def _key(t: str) -> str:
+    return re.sub(r"[\s·ㆍ/,.()\[\]【】]", "", _plain(t))
+
+
+def lint_duplicates(text: str) -> list[str]:
+    """★ 중복 표기 최소화: 한 번 쓴 말은 다시 쓰지 않는다(렌더링 중단 사유).
+    ① 묶음 라벨('❍ 현실태 : …')을 그 묶음 안의 원형 라벨·▪/• 라벨로 되풀이
+    ② 【표제】의 낱말이 바로 아래 표 머리 행과 묶음 문장에 이미 다 있음(좌우 단의 구분 제목은 제외)
+    ③ 맨 윗줄 헤드라인(HEAD:)과 같은 묶음 문장"""
+    msgs: list[str] = []
+    lines = text.splitlines()
+    head_label, head_raw, head_line, head_toks, sides = "", "", 0, set(), 0
+    top = ""
+    for n, raw in enumerate(lines, 1):
+        t = raw.strip()
+        if t.startswith(("HEAD:", "헤드라인:")):
+            top = t.split(":", 1)[1].strip()
+            continue
+        if t.startswith(("❍", "■", "○", "□", "HL:")):
+            body_t = t[3:] if t.startswith("HL:") else t[1:]
+            m = re.match(r"^\s*([^:：]{1,14}?)\s*[:：]\s*(.*)$", body_t)
+            head_label = _key(m.group(1)) if m else ""
+            head_raw = body_t
+            head_toks = _tokens(body_t)
+            head_line, sides = n, 0
+            if top and len(_norm(top)) >= 8 and (_norm(top) in _norm(body_t) or _norm(body_t.split(":", 1)[-1]) in _norm(top)):
+                msgs.append(f"줄 {n}: 중복 표기 — 묶음 문장이 맨 윗줄 헤드라인을 되풀이함. 헤드라인은 장 전체 요약, 묶음 문장은 덩어리 요약으로 다르게 쓸 것")
+            continue
+        if t.startswith(("## ", "### ", "[새쪽]", "▣")):
+            head_label, head_raw, head_toks, sides = "", "", set(), 0
+            continue
+        if not head_line:
+            continue
+        if re.fullmatch(r"\|\|\s*\d*", t):
+            sides += 1
+            continue
+        mc = re.fullmatch(r"\(\((.+?)(?:\|\w+)?\)\)", t)
+        if mc and head_label and _key(mc.group(1)) == head_label:
+            msgs.append(f"줄 {n}: 중복 표기 — 원형 라벨 '{mc.group(1)}'이 묶음 라벨 '{head_label}'을 되풀이함. 원형 라벨을 빼거나(박스 없이 줄로) 다른 뜻의 말로 쓸 것")
+            continue
+        ml = re.match(r"^[▪•\-]\s*(?:__|\*\*)?([^:：_*]{1,14}?)(?:__|\*\*)?\s*[:：]", t)
+        if ml and head_label and _key(ml.group(1)) == head_label:
+            msgs.append(f"줄 {n}: 중복 표기 — 줄 라벨 '{ml.group(1)}'이 묶음 라벨을 되풀이함. 라벨을 빼거나 하위 속성(현황·원인 등)으로 쓸 것")
+            continue
+        if t.startswith("【") and t.endswith("】") and sides == 0:
+            # 바로 다음(빈 줄 건너뛰고) 줄이 표면 머리 행과 대조. 단 다음 단(||)이 이어지면 구분 제목이므로 제외
+            nxt = next((x.strip() for x in lines[n:] if x.strip()), "")
+            rest = "\n".join(lines[n:n + 12])
+            if nxt.startswith("|") and not re.search(r"(?m)^\s*\|\|\s*\d*\s*$", rest):
+                title = t.strip("【】 ")
+                if re.search(r"단위|기준|출처|\d", title):
+                    continue
+                header = _tokens(nxt)
+                toks = _tokens(title)
+                if toks and all(_covered(w, header | head_toks, nxt + head_raw) for w in toks):
+                    msgs.append(f"줄 {n}: 중복 표기 — 표제 【{title}】의 낱말이 표 머리 행·묶음 문장에 이미 다 있음. 표제 없이도 뜻이 통하므로 지울 것")
+    return msgs
 
 
 def lint_side_by_side(text: str) -> list[str]:
@@ -238,17 +299,18 @@ def lint_bundle(text: str) -> list[str]:
     return msgs
 
 
-BLOCKING = ("묶고–풀기 위반", "좌우 단 패턴이 다름", "비율 지정")
+BLOCKING = ("묶고–풀기 위반", "좌우 단 패턴이 다름", "비율 지정", "중복 표기")
 
 
 def gate(msgs: list[str]) -> None:
     """묶고–풀기·좌우 패턴 위반은 경고가 아니라 렌더링 중단 사유다(장표를 만들지 않는다)."""
     bad = [m for m in msgs if any(b in m for b in BLOCKING)]
     if bad:
-        print("★ 렌더링 중단 — 묶고–풀기·좌우 패턴 위반 " + str(len(bad)) + "곳. 문안을 고친 뒤 다시 실행하세요.")
+        print("★ 렌더링 중단 — 묶고–풀기·좌우 패턴·중복 표기 위반 " + str(len(bad)) + "곳. 문안을 고친 뒤 다시 실행하세요.")
         for m in bad:
             print("   -", m)
         print("   고치는 법: 묶음 문장(❍) 키워드 밖의 단은 별도 ❍ 묶음으로 분리(위아래로). 좌우 단은 【제목】·표·원형 라벨 유무까지 똑같이.")
+        print("            중복 표기는 한 번만: 묶음 라벨을 되풀이하는 원형·줄 라벨과 표 머리 행으로 충분한 【표제】는 지운다.")
         sys.exit(2)
 
 
