@@ -27,6 +27,7 @@ REVISE_REFS = {
     "koreport/references/10-sentence-accurate-clear.md": "references/sentence-accurate.md",
     "koreport/references/01-you-perspective.md": "references/you-perspective.md",
     "koreport/references/12-revision.md": "references/revision-general.md",
+    "koreport/references/13-notice-guideline.md": "references/notice-guideline.md",
 }
 
 
