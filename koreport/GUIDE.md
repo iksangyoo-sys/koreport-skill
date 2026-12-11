@@ -35,6 +35,7 @@ description: 유익상의 「AI가 못 쓰는 보고서 쓰기」 교안의 방�
 | 느낌말·모호한 말 교정, 용어 풀이, 개조식·종결·시제·호응 | [10-sentence-accurate-clear.md](references/10-sentence-accurate-clear.md) |
 | 도형·도표·그래프·이미지, 색·선·폰트 | [11-visualization.md](references/11-visualization.md) |
 | 퇴고, 반려 원인 진단, 리뷰 주고받기 | [12-revision.md](references/12-revision.md) |
+| 안내문·가정통신문 작성·교정(인사말·레벨·중복·정렬·밑줄) | [13-notice-guideline.md](references/13-notice-guideline.md) |
 
 각 파일은 같은 구성이다: 핵심 원칙 → 방법과 도구 → 전후 사례 → 점검 질문. 진단만 할 때는 해당 파일의 「점검 질문」부터 본다.
 
