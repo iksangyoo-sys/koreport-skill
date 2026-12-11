@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from line_style import HEAD_FILL, LINE_HEX, cell_align, unify_lines  # noqa: E402
+from line_style import HEAD_FILL, LINE_HEX, cell_align, table_line_issues, unify_lines  # noqa: E402
 
 from pptx import Presentation  # noqa: E402
 from pptx.enum.text import PP_ALIGN  # noqa: E402
@@ -71,6 +71,10 @@ def check(prs) -> list[str]:
                         if rgb != HEAD_FILL:
                             msgs.append(f"{sno}쪽 표 머리 행 {j + 1}열 색 {rgb} → #{HEAD_FILL}이어야 함")
                             break
+            lines = table_line_issues(tbl)   # 바깥 1pt·안쪽 0.25pt·#A6A6A6, 칸마다 명시(합친 칸 포함)
+            if lines:
+                ex = "; ".join(lines[:3]) + (f" 외 {len(lines) - 3}곳" if len(lines) > 3 else "")
+                msgs.append(f"{sno}쪽 표 선 규격 위반 {len(lines)}곳 — {ex}")
     return msgs
 
 
@@ -420,6 +424,50 @@ def check_fonts(prs) -> list[str]:
     return msgs
 
 
+SECTION_MAX_CHARS = 12   # 섹션 이름표로 볼 짧은 글(기호 없음)
+
+
+def check_notice_levels(prs) -> list[str]:
+    """안내문(● 항목은 있고 ❍ 묶음은 없는 장): 채운 도형 안의 짧은 섹션 이름표(예: '평일 수업')는
+    ● 항목보다 커야 한다(font_rule.NOTICE_SIZES: 이름표 16 > ● 14). 같거나 작으면 위아래 구분이 안 된다."""
+    msgs = []
+    for sno, slide in enumerate(prs.slides, 1):
+        shapes = [sh for sh in _flat(slide.shapes) if not sh.is_placeholder and sh.top is not None]
+        item_sizes, has_bundle = [], False
+        for sh in shapes:
+            if not sh.has_text_frame:
+                continue
+            for p in sh.text_frame.paragraphs:
+                t = p.text.strip()
+                if t.startswith("●"):
+                    item_sizes += [r.font.size.pt for r in p.runs if r.font.size is not None]
+                elif t[:1] in "❍○":
+                    has_bundle = True
+        if not item_sizes or has_bundle:
+            continue
+        item = max(item_sizes)
+        bad = []
+        for sh in shapes:
+            if not sh.has_text_frame or sh.shape_type != 1 or _is_oval(sh) or sh.top / EMU < 0.8:
+                continue  # 자동 도형(채운 사각형·둥근 사각형)만 — 텍스트 상자·표·원 제외
+            paras = _paras(sh)
+            if len(paras) != 1 or len(paras[0]) > SECTION_MAX_CHARS or BULLET_RE.match(paras[0][:1]):
+                continue
+            try:
+                filled = sh.fill.type == 1
+            except Exception:
+                filled = False
+            if not filled:
+                continue
+            sizes = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size is not None]
+            if sizes and max(sizes) <= item:
+                bad.append(f"'{paras[0]}' {max(sizes):g}pt")
+        if bad:
+            msgs.append(f"{sno}쪽: 글자 크기 계층 위반 — 섹션 이름표는 ● 항목({item:g}pt)보다 커야 함"
+                        f"(이름표 16·● 14): " + ", ".join(bad[:3]))
+    return msgs
+
+
 def _top_headline(slide):
     """맨 윗줄 헤드라인(첫 ❍ 묶음 위, 기호 없는 넓은 글)."""
     items = sorted([sh for sh in _flat(slide.shapes) if not sh.is_placeholder and sh.has_text_frame
@@ -596,7 +644,7 @@ def main():
         shapes_msgs = check_shapes(prs)
         layout = check_layout(prs) + check_duplicates(prs)
         shapes_msgs += check_align(prs) + check_headline(prs)
-        fonts = check_fonts(prs)
+        fonts = check_fonts(prs) + check_notice_levels(prs)
         if fonts:
             layout += fonts
         if layout:
@@ -616,14 +664,15 @@ def main():
             print("\n".join("  - " + m for m in shapes_msgs[:40]))
         if msgs or margins or orphans or shapes_msgs or layout:
             sys.exit(1)
-        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(선 #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선, 도형·도표 시작·종료선 일직선, 중복 표기 없음, 헤드라인 가운데·한 줄 공백, 글자 크기 계층(정수 pt, 헤드라인 18~20·❍ 14~16·2단계 12~14·3단계 10~11)")
+        print(f"점검 통과: 묶고–풀기·좌우 패턴, 표·선 규칙(칸마다 선 명시 — 바깥 1pt·안쪽 0.25pt #{LINE_HEX}, 머리 행 #{HEAD_FILL}, 글 왼쪽·숫자 오른쪽), 상하좌우 여백 균형, 1~2단어 줄바꿈 없음, 도형 안 글·도형 선, 도형·도표 시작·종료선 일직선, 중복 표기 없음, 헤드라인 가운데·한 줄 공백, 글자 크기 계층(정수 pt, 헤드라인 18~20·❍ 14~16·2단계 12~14·3단계 10~11, 안내문 섹션 이름표 > ● 항목)")
         return
     unify_lines(prs)
     out = a.out or a.pptx
     prs.save(str(out))
     left = check(Presentation(str(out)))
     print(f"최종 처리 완료: {out}" + (f"  (남은 위반 {len(left)}곳)" if left else "  (위반 0)"))
-    layout = check_layout(Presentation(str(out))) + check_duplicates(Presentation(str(out))) + check_fonts(Presentation(str(out)))
+    layout = check_layout(Presentation(str(out))) + check_duplicates(Presentation(str(out))) + check_fonts(Presentation(str(out))) \
+        + check_notice_levels(Presentation(str(out)))
     if layout:   # 자동으로 고칠 수 없는 위반: 전달을 막는다
         print(f"★ 전달 금지 — 묶고–풀기·좌우 패턴·중복 표기 위반 {len(layout)}곳 (문안을 고쳐 다시 렌더링)")
         print("\n".join("  - " + m for m in layout))

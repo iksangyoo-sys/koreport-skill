@@ -11,12 +11,15 @@ koreport-skill — 모든 도표·도형의 선을 하나의 규격으로 통일
 렌더러가 칸마다 정렬을 어떻게 정했든 이 마지막 단계가 덮어쓴다. 렌더러를 거치지 않은 PPTX
 (PPT Master 결과, 직접 만든 표, 기존 파일)는 scripts/finalize_pptx.py 로 같은 단계를 거친다.
 
-이미 보이는 선만 바꾼다. 없는 선을 새로 만들지 않으므로(예: 좌우가 열린 표는 그대로 열림) 양식의 모양은 유지된다.
+표: 칸마다 네 변의 선을 명시한다. 선 지정이 빠진 변(표 스타일 기본선에 의존 — python-pptx로 만든 표,
+합친 칸)은 새로 만들어 넣고, 양식이 일부러 숨긴 선(noFill, 예: 좌우가 열린 표)은 그대로 둔다.
+도형: 이미 보이는 선만 바꾼다(없는 윤곽선을 새로 만들지 않음).
 그림(배너 등)과 자리표시자(제목 바)는 건드리지 않는다.
 """
 
 from __future__ import annotations
 
+from lxml import etree
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 
@@ -69,7 +72,42 @@ def _align(tbl):
                 cell.vertical_anchor = MSO_ANCHOR.MIDDLE
 
 
+TC_ORDER = ["lnL", "lnR", "lnT", "lnB", "lnTlToBr", "lnBlToTr", "cell3D", "noFill", "solidFill",
+            "gradFill", "blipFill", "pattFill", "grpFill", "headers", "extLst"]
+
+
+def _new_ln(tcpr, side: str, width: int):
+    """칸 테두리 a:ln{side}를 새로 만들어 스키마 순서 자리에 넣는다(색 #A6A6A6, 실선)."""
+    for el in tcpr.findall(qn(f"a:ln{side}")):
+        tcpr.remove(el)
+    ln = tcpr.makeelement(qn(f"a:ln{side}"), {"w": str(width), "cap": "flat", "cmpd": "sng", "algn": "ctr"})
+    sf = ln.makeelement(qn("a:solidFill"), {})
+    sf.append(sf.makeelement(qn("a:srgbClr"), {"val": LINE_HEX}))
+    ln.append(sf)
+    ln.append(ln.makeelement(qn("a:prstDash"), {"val": "solid"}))
+    rank = TC_ORDER.index(f"ln{side}")
+    idx = 0
+    for k, child in enumerate(list(tcpr)):
+        name = etree.QName(child).localname
+        if name in TC_ORDER and TC_ORDER.index(name) < rank:
+            idx = k + 1
+    tcpr.insert(idx, ln)
+
+
+def table_edges(tbl, i: int, j: int) -> dict:
+    """칸 (i, j)의 네 변이 표 바깥 테두리인지. 합친 칸(gridSpan·rowSpan)은 끝 칸까지 본다."""
+    nr, nc = len(tbl.rows), len(tbl.columns)
+    tc = tbl.cell(i, j)._tc
+    gs = int(tc.get("gridSpan", "1"))
+    rs = int(tc.get("rowSpan", "1"))
+    return {"L": j == 0, "R": j + gs - 1 >= nc - 1, "T": i == 0, "B": i + rs - 1 >= nr - 1}
+
+
 def _table(tbl):
+    """표 선은 칸마다 명시한다: 바깥 테두리 1pt, 칸 사이 0.25pt, #A6A6A6.
+    선 지정이 빠진 변(표 스타일 기본선에 의존 — python-pptx로 만든 표가 이렇다)은 새로 만들어 넣고,
+    보이는 선은 규격으로 바꾼다. 양식이 일부러 숨긴 선(noFill·w=0, 예: 좌우가 열린 표)은 그대로 둔다.
+    합친 칸은 끝 칸 위치로 바깥 테두리 여부를 정한다."""
     _align(tbl)
     rows = list(tbl.rows)
     nr = len(rows)
@@ -81,12 +119,41 @@ def _table(tbl):
         cell.fill.fore_color.rgb = RGBColor.from_string(HEAD_FILL)
     for i in range(nr):
         for j in range(nc):
-            tcpr = tbl.cell(i, j)._tc.find(qn("a:tcPr"))
-            if tcpr is None:
-                continue
-            edge = {"T": i == 0, "B": i == nr - 1, "L": j == 0, "R": j == nc - 1}
+            tcpr = tbl.cell(i, j)._tc.get_or_add_tcPr()
+            edge = table_edges(tbl, i, j)
             for side in ("L", "R", "T", "B"):
-                _set_ln(tcpr.find(qn(f"a:ln{side}")), OUTER if edge[side] else INNER)
+                width = OUTER if edge[side] else INNER
+                ln = tcpr.find(qn(f"a:ln{side}"))
+                if ln is None:
+                    _new_ln(tcpr, side, width)
+                else:
+                    _set_ln(ln, width)
+
+
+def table_line_issues(tbl) -> list[str]:
+    """칸 테두리가 없거나(표 스타일 의존) 색·굵기가 규격(바깥 1pt·안쪽 0.25pt·#A6A6A6)과 다른 칸."""
+    out = []
+    for i in range(len(tbl.rows)):
+        for j in range(len(tbl.columns)):
+            tc = tbl.cell(i, j)._tc
+            if tc.get("hMerge") == "1" or tc.get("vMerge") == "1":
+                continue
+            tcpr = tc.find(qn("a:tcPr"))
+            edge = table_edges(tbl, i, j)
+            for side in ("L", "R", "T", "B"):
+                want = OUTER if edge[side] else INNER
+                ln = None if tcpr is None else tcpr.find(qn(f"a:ln{side}"))
+                if ln is None:
+                    out.append(f"{i + 1}행 {j + 1}열 {side}변 선 없음(표 스타일 기본선에 의존)")
+                    continue
+                if ln.find(qn("a:noFill")) is not None or ln.get("w") == "0":
+                    continue  # 양식이 일부러 숨긴 선
+                clr = ln.find(qn("a:solidFill") + "/" + qn("a:srgbClr"))
+                w = int(ln.get("w", str(want)))
+                if clr is None or clr.get("val", "").upper() != LINE_HEX or w != want:
+                    got = "없음" if clr is None else "#" + clr.get("val", "")
+                    out.append(f"{i + 1}행 {j + 1}열 {side}변 {w / 12700:g}pt {got} → {want / 12700:g}pt #{LINE_HEX}")
+    return out
 
 
 def _shape(sh):
