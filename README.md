@@ -47,6 +47,10 @@ npx skills add iksangyoo-sys/koreport-revise
 | `workflows/01-report-spec.md` | A단계: koreport로 문안 확정 |
 | `workflows/02-spec-format.md` | `report_spec.md` 문법 |
 | `workflows/03-pptx-output.md` | B단계: 장표 생성, PPT Master 연결, 수정 흐름 |
+| `workflows/04-revision.md` | 교정 요청: 1패스는 `revise/SKILL.template.md`, 2패스(장표 렌더링·서식 점검) |
+| `workflows/05-format-rules.md` | 회사 양식 공통 규칙 1~18 (렌더링·장표 수정 때만 읽음) |
+| `workflows/06-company-format.md` | "회사 양식에 맞춰 작성" 요청 절차(안내문·가로·세로) |
+| `revise/SKILL.template.md` | 교정 원칙·절차의 유일한 원본 = koreport-revise 스킬 SKILL.md |
 | `templates/onepage_spec_template.md` | 가로(row) 견본 배치 빈 문안 |
 | `templates/report_spec_template.md` | 여러 장·세로(col) 빈 문안 |
 | `templates/README.md` | 회사 양식 파일(row·col·bullet) 넣는 법 |

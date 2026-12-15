@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """claude.ai 업로드용 zip 두 개를 만든다 (결과: <저장소>/claude-ai-upload/, gitignore).
 
-  koreport-skill.zip   본 스킬 (SKILL.md 1개). templates/*.pptx·koreport/examples/revision/이
+  koreport-skill.zip   본 스킬 (SKILL.md 1개). revise/SKILL.template.md(교정 1패스 원본)도 그대로 넣는다.
+                       templates/*.pptx·koreport/examples/revision/이
                        로컬에 있으면 함께 넣는다(사내 자료라 GitHub에는 없음).
   koreport-revise.zip  교정 전용 스킬. revise/SKILL.template.md → SKILL.md, 참고 문서 사본,
                        examples/ (koreport/examples/revision/ 사본)
@@ -17,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "claude-ai-upload"
-SKIP_DIRS = {".git", "__pycache__", "claude-ai-upload", "revise"}
+SKIP_DIRS = {".git", "__pycache__", "claude-ai-upload"}
 SKIP_FILES = {".nojekyll", "index.html", ".gitignore"}
 REVISE_REFS = {
     "koreport/skills/correction-casebook/GUIDE.md": "references/casebook.md",
