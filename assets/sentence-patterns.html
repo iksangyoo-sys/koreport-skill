@@ -377,8 +377,26 @@ function sentence(tpl) {
   return parts(tpl).map(p => {
     if (p.text != null) return p.text;
     const v = (state.values[p.slot] || '').trim();
-    return (v || `(${p.slot})`) + (p.josa ? josaFor(v, p.josa) : '');
+    return (v || `(${p.slot})`) + (p.josa ? slotJosa(p.slot, v, p.josa) : '');
   }).join('');
+}
+
+/* '수단·경로·기반 잇기'(을 통해, 으로, 을 기반으로 …)로 끝난 수단·기술 칸에는 뒤 조사를 붙이지 않는다 */
+const LINKERS = (VOCAB.groups.find(g => g.id === 'V029') || { words: [] }).words.slice().sort((a, b) => b.length - a.length);
+// 앞말에 붙어 을/를·으로/로가 바뀐 꼴도 잡는다 (을 통해 → 를 통해·을(를) 통해, 으로 → 로)
+const LINKER_TAILS = LINKERS.map(w => w.startsWith('을 ') ? w.slice(1) : w === '으로' ? '로' : w);
+const linkerEnd = v => LINKER_TAILS.find(t => v.endsWith(t)) || '';
+function slotJosa(slot, v, josa) {
+  if (v && vslot(slot) === '수단' && linkerEnd(v)) return '';
+  return josaFor(v, josa);
+}
+// 잇는 말을 앞말에 붙인다: 받침에 맞춰 을/를, 으로/로를 고르고 띄우지 않는다 (AI + 을 통해 → AI를 통해)
+function attachLinker(base, w) {
+  if (!base) return w.replace(/^을 /, '을(를) ').replace(/^으로$/, '(으)로');
+  if (w.startsWith('을 ')) return base + josaFor(base, '을') + w.slice(1);
+  if (w === '으로') return base + josaFor(base, '으로');
+  if (/^에/.test(w)) return base + w;
+  return base + ' ' + w;
 }
 
 const patternsOf = rel => DATA.patterns.filter(p => p.relation === rel);
@@ -426,7 +444,7 @@ function fit(inp) {
 function update() {
   const p = current();
   R('madlib').querySelectorAll('input').forEach(fit);
-  R('madlib').querySelectorAll('.josa').forEach(j => { j.textContent = josaFor((state.values[j.dataset.for] || '').trim(), j.dataset.josa); });
+  R('madlib').querySelectorAll('.josa').forEach(j => { j.textContent = slotJosa(j.dataset.for, (state.values[j.dataset.for] || '').trim(), j.dataset.josa); });
   const filled = p.slots.filter(s => (state.values[s] || '').trim()).length;
   const r = R('result');
   if (!filled) { r.textContent = '빈칸을 채우면 여기에 문장이 완성됩니다.'; r.classList.add('empty'); }
@@ -483,12 +501,16 @@ function insertWord(slot, w) {
   const inp = R('madlib').querySelector(`input[data-slot="${CSS.escape(slot)}"]`);
   if (!inp) return;
   const v = inp.value.replace(/\s+$/, ''), a = inp.selectionStart, b = inp.selectionEnd, last = state.lastIns[slot];
-  let nv;
+  let nv, ins = w;
   if (document.activeElement === inp && a !== b) nv = inp.value.slice(0, a) + w + inp.value.slice(b);
-  else if (last && v.endsWith(last)) nv = v.slice(0, v.length - last.length) + w;
-  else nv = v ? v + ' ' + w : w;
+  else {
+    const base = (last && v.endsWith(last) ? v.slice(0, v.length - last.length) : v).replace(/\s+$/, '');
+    if (LINKERS.includes(w)) { nv = attachLinker(base, w); ins = nv.slice(base.length); }
+    else if (last && v.endsWith(last)) { const rest = v.slice(0, v.length - last.length); nv = rest && !/\s$/.test(rest) ? rest + ' ' + w : rest + w; }
+    else nv = v ? v + ' ' + w : w;
+  }
   const caret = nv.length;
-  state.lastIns[slot] = w;
+  state.lastIns[slot] = ins;
   inp.value = nv; state.values[slot] = nv; update();
   inp.focus(); inp.setSelectionRange(caret, caret);
 }
