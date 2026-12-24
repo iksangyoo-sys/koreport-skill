@@ -74,6 +74,10 @@ summary { cursor: pointer; color: var(--accent); font-size: 14.5px; font-weight:
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 .guide-btn { flex: none; border: 1.5px solid var(--accent); background: #fff; color: var(--accent); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-weight: 600; font-size: 14.5px; white-space: nowrap; }
 .guide-btn:hover { background: var(--accent-soft); }
+.top-btns { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: none; }
+.hanja-btn { text-decoration: none; text-align: center; background: var(--accent); color: #fff; }
+.hanja-btn:hover { background: var(--accent); opacity: .9; }
+.tab small { display: block; font-size: 12.5px; font-weight: 600; opacity: .85; margin-top: 2px; }
 
 /* 사용안내서 창 */
 dialog.guide { width: min(820px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 0; border: 0; border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.25); color: var(--ink); }
@@ -159,7 +163,7 @@ dialog.guide::backdrop { background: rgba(15, 20, 30, .45); }
 .subtab:hover { border-color: var(--accent); color: var(--accent); }
 .subtab[aria-selected="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
 .hanja-box[hidden], #findBox[hidden] { display: none; }
-.hanja-box { padding: 0; overflow: hidden; }
+.hanja-box { padding: 0; overflow: hidden; scroll-margin-top: 100px; }
 .hanja-box .hj-head { padding: 14px 18px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .hanja-box .hj-head b { font-size: 17px; }
 .hanja-box .hj-head span { color: var(--ink-3); font-size: 14px; }
@@ -192,13 +196,16 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
       <h1>보고서 문장 공식</h1>
       <p class="lead">제목작성·문장작성·중복해결 가운데 하나를 누르고, 빈칸만 채우면 보고서 문장이 됩니다. 중복해결에는 다른 말 찾기와 한자 사용법이 있습니다.</p>
     </div>
-    <button type="button" class="guide-btn" id="openGuide" aria-haspopup="dialog">📘 보고서 문장 공식 사용안내서</button>
+    <div class="top-btns">
+      <button type="button" class="guide-btn" id="openGuide" aria-haspopup="dialog">📘 보고서 문장 공식 사용안내서</button>
+      <a class="guide-btn hanja-btn" href="#hanja">漢 보고서 한자 사용법</a>
+    </div>
   </div>
 
   <nav class="tabs" role="tablist" aria-label="분야">
-    <button type="button" class="tab" role="tab" id="tab-title" data-tab="title" aria-controls="panel-title" aria-selected="true">제목작성</button>
-    <button type="button" class="tab" role="tab" id="tab-sentence" data-tab="sentence" aria-controls="panel-sentence" aria-selected="false">문장작성</button>
-    <button type="button" class="tab" role="tab" id="tab-dup" data-tab="dup" aria-controls="panel-dup" aria-selected="false">중복해결</button>
+    <button type="button" class="tab" role="tab" id="tab-title" data-tab="title" aria-controls="panel-title" aria-selected="true">제목작성<small>제목 공식 4가지</small></button>
+    <button type="button" class="tab" role="tab" id="tab-sentence" data-tab="sentence" aria-controls="panel-sentence" aria-selected="false">문장작성<small>문장 패턴 22개</small></button>
+    <button type="button" class="tab" role="tab" id="tab-dup" data-tab="dup" aria-controls="panel-dup" aria-selected="false">중복해결<small>다른 말 · 漢 한자</small></button>
   </nav>
 
   <div class="tab-panel" role="tabpanel" id="panel-title" aria-labelledby="tab-title">
@@ -248,9 +255,9 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
   </div>
 
   <div class="tab-panel" role="tabpanel" id="panel-dup" aria-labelledby="tab-dup" hidden>
-  <div class="subtabs" role="tablist" aria-label="중복해결 도구">
-    <button type="button" class="subtab" role="tab" id="sub-find" data-sub="find" aria-controls="findBox" aria-selected="true">🔁 다른 말 찾기</button>
-    <button type="button" class="subtab" role="tab" id="sub-hanja" data-sub="hanja" aria-controls="hanjaBox" aria-selected="false">漢 한자 사용법</button>
+  <div class="subtabs" aria-label="중복해결 도구 바로 가기">
+    <button type="button" class="subtab" id="sub-find" data-sub="find" aria-selected="true">🔁 다른 말 찾기</button>
+    <button type="button" class="subtab" id="sub-hanja" data-sub="hanja" aria-selected="false">漢 한자 사용법</button>
   </div>
   <section class="step find" id="findBox">
     <div class="find-head"><b>🔁 다른 말 찾기</b><span>흔한 말을 넣으면 같은 자리에 쓰는 보고서 말을 보여 줍니다</span></div>
@@ -260,7 +267,7 @@ footer { margin-top: 24px; font-size: 12.5px; color: var(--ink-3); text-align: c
     </div>
     <div id="findResults"></div>
   </section>
-  <section class="step hanja-box" id="hanjaBox" hidden>
+  <section class="step hanja-box" id="hanjaBox">
     <div class="hj-head"><b>漢 보고서 한자 사용법</b><span>같은 말이 겹칠 때 한자로 줄이고, 끝맺고, 뜻을 분명히 합니다</span><a href="https://iksangyoo-sys.github.io/yes-profile/hanja/" target="_blank" rel="noopener">새 창으로 크게 보기 ↗</a></div>
     <iframe id="hanjaFrame" title="보고서 한자 사용법" loading="lazy"></iframe>
     <p class="hj-off">인터넷이 연결되어 있어야 보입니다. 화면이 비어 있으면 위의 ‘새 창으로 크게 보기’를 누르세요.</p>
@@ -613,12 +620,12 @@ renderTitleForms();
 
 /* 중복해결 안의 작은 버튼: 다른 말 찾기 / 한자 사용법 (한자 화면은 처음 누를 때 불러온다) */
 const HANJA_URL = 'https://iksangyoo-sys.github.io/yes-profile/hanja/';
+function loadHanja() { if (!$('hanjaFrame').getAttribute('src')) $('hanjaFrame').src = HANJA_URL; }
 function showSub(k) {
   document.querySelectorAll('.subtab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.sub === k)));
-  $('findBox').hidden = k !== 'find';
-  $('hanjaBox').hidden = k !== 'hanja';
-  if (k === 'hanja' && !$('hanjaFrame').getAttribute('src')) $('hanjaFrame').src = HANJA_URL;
-  if (k === 'find') $('findQ').focus({ preventScroll: true });
+  loadHanja();
+  if (k === 'hanja') requestAnimationFrame(() => $('hanjaBox').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  else { window.scrollTo({ top: 0 }); $('findQ').focus({ preventScroll: true }); }
 }
 document.querySelectorAll('.subtab').forEach(b => b.addEventListener('click', () => {
   showSub(b.dataset.sub); history.replaceState(null, '', b.dataset.sub === 'hanja' ? '#hanja' : '#dup');
@@ -632,7 +639,7 @@ function showTab(t, push) {
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   TABS.forEach(k => { $('panel-' + k).hidden = k !== t; });
   if (t === 'title' || t === 'sentence') { setMode(t === 'title' ? 'title' : 'main'); update(); }
-  if (t === 'dup' && !$('findBox').hidden) $('findQ').focus({ preventScroll: true });
+  if (t === 'dup') { loadHanja(); $('findQ').focus({ preventScroll: true }); }
   if (push) history.replaceState(null, '', '#' + t);
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.tab, true); window.scrollTo({ top: 0 }); }));
@@ -642,6 +649,7 @@ document.querySelector('.tabs').addEventListener('keydown', e => {
   const t = TABS[(i + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; showTab(t, true); $('tab-' + t).focus();
 });
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+document.querySelector('.hanja-btn').addEventListener('click', e => { e.preventDefault(); showTab('hanja', true); });
 showTab(location.hash.slice(1));
 
 </script>
