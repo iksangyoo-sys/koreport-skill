@@ -12,6 +12,8 @@ description: 한국어 업무 보고서를 koreport 방법론(독자 니즈 → 
 > 4. **★ 글자 크기 계층·정수 pt:** 맨 윗줄 헤드라인 18~20pt, ❍ 묶음 문장 14~16pt, 그 아래 12~14pt, 그 다음 10~11pt. 12.5pt 같은 소수점 크기는 절대 쓰지 않는다(`workflows/05-format-rules.md` 공통 규칙 18, `finalize_pptx.py`가 전달 금지).
 > 5. **기계 관문:** 렌더러(`spec_to_onepage.py`·`spec_to_company.py`·`spec_to_pptx.py`)는 1~3을 어기는 문안이면 **장표를 만들지 않고 중단**한다(종료 코드 2). 렌더러를 거치지 않은 PPTX(직접 만든 장표·PPT Master·병합본)도 `finalize_pptx.py`가 완성 파일에서 같은 위반을 찾아 '★ 전달 금지'로 막는다(종료 코드 1).
 > 6. `finalize_pptx.py <파일.pptx>` 처리 후 `--check`가 '점검 통과'가 아니면 **사용자에게 파일을 주지 않는다.** 고칠 때는 문안을 고쳐 다시 렌더링한다(경고를 무시하거나 다른 방법으로 장표를 직접 그려 우회하지 않는다).
+> 7. **점검이 돌지 않으면 통과가 아니다:** 점검기·렌더러가 실행되지 않았거나(패키지 없음·파일 오류) 오류로 끝나면 '통과'라고 보고하지 않는다. 무엇이 안 돌았는지 사용자에게 그대로 말한다.
+> 8. **교정이면 수치 대조:** 원본이 있는 교정은 `scripts/parity_check.py 원본 교정본.md`가 통과(종료 코드 0)해야 전달한다. 원본에 없는 수치(BLOCK)·말없이 빠진 수치(FIX)가 남으면 전달하지 않는다.
 
 보고서 PPT의 품질은 장표 디자인이 아니라 **메시지와 문안**에서 나오고, 비용은 장표를 LLM이 한 장씩 그릴 때 가장 크게 든다. 이 스킬은 두 일을 떼어 놓는다.
 
@@ -32,8 +34,8 @@ koreport-skill/   (claude.ai 업로드용 경량판: ppt-master 사본 제외)
 │   └── 06-company-format.md     ← "회사 양식에 맞춰 작성" 요청 절차(안내문·가로·세로)
 ├── revise/SKILL.template.md     ← ★ 교정 원칙·절차의 유일한 원본 (koreport-revise 스킬과 같은 파일)
 ├── templates/                   ← 문안 양식(*_spec_template.md)과 회사 양식(row·col·bullet.pptx)
-├── scripts/                     ← 렌더러(spec_to_*.py)·점검기(spec_lint.py)·최종 처리(finalize_pptx.py)
-└── koreport/                    ← koreport 방법론 references 13편·전용 스킬(GUIDE.md)
+├── scripts/                     ← 렌더러(spec_to_*.py)·점검기(spec_lint.py)·수치 대조(parity_check.py)·최종 처리(finalize_pptx.py)
+└── koreport/                    ← koreport 방법론 references 14편(14 = 품질 평가표)·전용 스킬(GUIDE.md)
     └── examples/revision/       ← 교정 전후 장 단위 사례 (사내 자료: GitHub 제외, 업로드 zip에만)
 ```
 
@@ -106,6 +108,7 @@ T2·T3에서 PPT Master를 실행할 때는 `ppt-master/SKILL.md`의 규칙(무�
 - **"예쁘게·디자인 중심":** 문안은 A단계로 확정하고 T2(핵심 장만) 또는 T3. T3는 비용이 크다는 점을 한 줄로 알린다.
 - **기존 PPTX 수정:** 문구만 바꾸면 해당 장의 문안을 고쳐 회사 양식으로 다시 렌더링한다(T1 덱). PPT Master로 만든 장이나 외부 PPTX는 `ppt-master`의 Edit Native PPTX 경로를 쓴다.
 - **문안 교정만:** koreport-revise 스킬을 쓴다(없으면 `revise/SKILL.template.md`로 1패스만 하고 멈춘다).
+- **"평가해 줘·점수 매겨 줘·전후 비교":** `koreport/references/14-scoring.md`(100점 + 치명 오류 C1~C5). 평가만 요청하면 원본을 고치지 않는다. 평가와 교정을 함께 요청하면 원본 점수를 먼저 확정하고 교정한 뒤 다시 채점한다.
 - **메일, 주간업무:** PPT가 필요 없으므로 `koreport/GUIDE.md`와 해당 전용 스킬만 쓴다.
 
 ## 우선순위

@@ -18,6 +18,8 @@
 | `references/you-perspective.md` | `koreport/references/01-you-perspective.md` |
 | `references/revision-general.md` | `koreport/references/12-revision.md` |
 | `references/notice-guideline.md` | `koreport/references/13-notice-guideline.md` |
+| `references/scoring.md` | `koreport/references/14-scoring.md` |
+| `scripts/parity_check.py` | `scripts/parity_check.py` |
 | `examples/INDEX.md` | `koreport/examples/revision/INDEX.md` (사내 자료, 업로드 zip에만) |
 
 1패스 산출물(진단 요약·구조 변경표·교정본·뺀 것 표·고친 곳 표·확인 필요) 가운데 **교정본**은 바로 아래 §2 스타일의 문안 양식(세로: `templates/col_spec_template.md`, 가로: `templates/onepage_spec_template.md`)으로 쓴다. 나머지 표는 장표 밖에서 사용자에게 함께 준다. '확인 필요' 항목은 장표 안에 쓰지 않는다(§3-2).
@@ -73,7 +75,7 @@
 2. 렌더링 후 이미지로 바꿔 본다. 아래 하나라도 걸리면 문안을 고쳐 다시 렌더링한다.
    - [ ] `finalize_pptx.py --check` 통과(머리 행 가운데, 표 글 왼쪽·숫자 오른쪽, 머리 행 #E0E0E0, 선 규격)
    - [ ] 원본과 방향이 같은가, 장 수가 원본 ±1장 안인가(바꿨다면 구조 변경표에 이유가 있는가)
-   - [ ] 남긴 수치가 원본과 같은가, 뺀 사실은 '뺀 것' 표에 있는가
+   - [ ] 남긴 수치가 원본과 같은가, 뺀 사실은 '뺀 것' 표에 있는가 — `parity_check.py <원본> <1패스 산출물.md>` 종료 코드 0(2는 점검 불가이지 통과가 아니다)
    - [ ] 상하좌우 여백이 균형인가(좌우 차이 0.3in 이하, 가장자리 0.25in 이상, 아래 빈 영역 22% 이하), 넘침·겹침이 없는가 — `finalize_pptx.py --check`
    - [ ] 잘린 문구(…), 작성 메모, 빈 칸이 없는가
    - [ ] ★ 중복 표기가 없는가: 묶음 라벨을 되풀이하는 원형·줄 라벨, 머리 행으로 충분한 【표제】, 같은 수치·문장 반복

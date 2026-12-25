@@ -59,9 +59,24 @@ npx skills add iksangyoo-sys/koreport-revise
 | `scripts/spec_to_company.py` | 세로 회사 양식(col.pptx) 렌더러 — 세로 기본, row 표지+여러 장 |
 | `scripts/spec_to_pptx.py` | 블루 양식 렌더러 · 양식 점검기 · 브리프 추출 |
 | `scripts/merge_slides.py` | 장표 교체 병합 |
-| `koreport/` | koreport 방법론 12편 + 전용 스킬 9개 (하위 스킬 파일명은 `GUIDE.md`) |
+| `scripts/parity_check.py` | 원본 ↔ 교정본 수치 대조(지어낸 수치 BLOCK·말없이 빠진 수치 FIX, 점검 불가는 종료 코드 2) |
+| `koreport/` | koreport 방법론 14편(14 = 품질 평가표) + 전용 스킬 10개 (하위 스킬 파일명은 `GUIDE.md`) |
 | `index.html`, `assets/sentence-patterns.html` | 웹 도구 「보고서 문장 공식」 (https://iksangyoo-sys.github.io/koreport-skill/) |
 | `koreport/scripts/build_patterns.py` | 문장 패턴·어휘 JSON을 고친 뒤 웹 도구와 두 전용 스킬(GUIDE.md)을 다시 만드는 스크립트 |
+
+## 품질 관리 구조
+
+작성 원칙을 많이 가진 것과 결과를 기계로 확인하는 것은 다른 일이라, 단계마다 사람이 읽는 기준과 기계 관문을 짝으로 둡니다.
+
+| 단계 | 기준(읽는 문서) | 기계 관문 |
+|---|---|---|
+| 기획·논리 | `workflows/01-report-spec.md`, `koreport/references/01~06` | 렌더러의 묶고–풀기·좌우 패턴 중단(종료 코드 2) |
+| 문장 | `koreport/references/09·10`, `revise/SKILL.template.md` | `spec_lint.py`(말줄임·작성 메모·수치 반복·중복 표기) |
+| 근거·수치 | `koreport/references/07`(실적·추정 구분, 기준 변경, 위험↔대응) | `parity_check.py`(원본 ↔ 교정본 수치 대조) |
+| 장표 제작 | `workflows/05-format-rules.md` | `finalize_pptx.py --check`(정렬·선·여백·글자 크기) |
+| 품질 평가 | `koreport/references/14-scoring.md`(100점 + 치명 오류) | 사람·AI 채점, 블라인드 비교 |
+
+점검기가 실행되지 않았거나 오류로 끝나면 통과로 보고하지 않습니다. 외부 보고서 스킬과 비교해 반영한 내용은 `docs/2026-12-25-external-review.md`에 있습니다.
 
 ## 원본과 라이선스
 

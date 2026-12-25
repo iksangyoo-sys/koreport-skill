@@ -4,7 +4,7 @@
   koreport-skill.zip   본 스킬 (SKILL.md 1개). revise/SKILL.template.md(교정 1패스 원본)도 그대로 넣는다.
                        templates/*.pptx·koreport/examples/revision/이
                        로컬에 있으면 함께 넣는다(사내 자료라 GitHub에는 없음).
-  koreport-revise.zip  교정 전용 스킬. revise/SKILL.template.md → SKILL.md, 참고 문서 사본,
+  koreport-revise.zip  교정 전용 스킬. revise/SKILL.template.md → SKILL.md, 참고 문서 사본, scripts/parity_check.py,
                        examples/ (koreport/examples/revision/ 사본)
 
   koreport-revise/     공개 배포용 폴더(SKILL.md + references/, 사례 제외). GitHub 저장소
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "claude-ai-upload"
-SKIP_DIRS = {".git", "__pycache__", "claude-ai-upload"}
+SKIP_DIRS = {".git", "__pycache__", "claude-ai-upload", "docs"}
 SKIP_FILES = {".nojekyll", "index.html", ".gitignore"}
 REVISE_REFS = {
     "koreport/skills/correction-casebook/GUIDE.md": "references/casebook.md",
@@ -29,6 +29,8 @@ REVISE_REFS = {
     "koreport/references/01-you-perspective.md": "references/you-perspective.md",
     "koreport/references/12-revision.md": "references/revision-general.md",
     "koreport/references/13-notice-guideline.md": "references/notice-guideline.md",
+    "koreport/references/14-scoring.md": "references/scoring.md",
+    "scripts/parity_check.py": "scripts/parity_check.py",
 }
 
 
@@ -62,6 +64,7 @@ def main() -> int:
     if pub.exists():
         shutil.rmtree(pub)
     (pub / "references").mkdir(parents=True)
+    (pub / "scripts").mkdir()
     skill = (ROOT / "revise/SKILL.template.md").read_text(encoding="utf-8")
     (pub / "SKILL.md").write_text(skill, encoding="utf-8")
     for src, dst in REVISE_REFS.items():
