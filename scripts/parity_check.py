@@ -41,7 +41,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 UNIT = r"(?:%p|%|점|명|건|개|회|차|배|억|만|천|원|일|주|개월|월|년|시간|hr|분|초|t|톤|kg|g|mm|cm|m|km|ppm|℃)"
 NUM = re.compile(
-    r"(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}|\d)(?![\d.,]\d)(\s*" + UNIT + r")?"
+    r"(?<![A-Za-z0-9.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}|\d)(?![\d.,]\d)(\s*" + UNIT + r")?"
 )
 LEAD_NO = re.compile(r"^\s*(?:\d{1,2}[.)]\s|[①-⑳]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.)")
 SECTION = re.compile(r"^\s{0,3}#{1,6}\s*(.+?)\s*$")
