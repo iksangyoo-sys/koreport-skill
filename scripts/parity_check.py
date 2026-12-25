@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-koreport — 원본 ↔ 교정본 수치 대조기 (교정 1패스의 7단계 '수치 대조'를 기계로 확인).
+원본 ↔ 교정본 수치 대조기 (교정의 '수치 대조'를 기계로 확인).
 
 교정은 구조와 문장을 고치지만 원본의 사실·수치는 바꾸지 않는다. 이 점검기는 두 가지를 잡는다.
 
@@ -9,10 +9,10 @@ koreport — 원본 ↔ 교정본 수치 대조기 (교정 1패스의 7단계 '�
   FIX    원본 수치가 교정본에서 사라졌는데 '뺀 것' 표에도 없다 → 말없이 빠진 사실.
 
 입력
-  원본    .pptx(장마다 도형·그룹·표 글, 노트 제외) 또는 .md/.txt
+  원본    .pptx(장마다 도형·그룹·표 글, 노트 제외)·.docx(문단·표) 또는 .md/.txt (.hwp는 DOCX로 저장해서)
   교정본  .md/.txt — revise 산출 형식 그대로. '## 뺀 것', '## 고친 곳', '## 확인 필요',
-          '## 구조 변경', '## 진단' 같은 제목 아래 내용은 교정본 본문으로 세지 않는다.
-          교정본이 .pptx면 전체를 본문으로 본다(이때 '뺀 것' 표는 --dropped 로 준다).
+          '## 구조 변경', '## 진단', '[총평]', '[확인 요청]' 같은 제목 아래 내용은 교정본 본문으로 세지 않는다.
+          `00`·`000원` 같은 빈 수치 자리표시는 세지 않는다. 교정본이 .pptx·.docx면 전체를 본문으로 본다(이때 '뺀 것' 표는 --dropped 로 준다).
 
 수치 규칙
   - 소수, 두 자리 이상 수, 단위가 붙은 한 자리 수(3명·5건·2배·7%)를 센다.
@@ -22,7 +22,7 @@ koreport — 원본 ↔ 교정본 수치 대조기 (교정 1패스의 7단계 '�
 종료 코드 — 점검이 돌지 않았는데 통과로 보고하지 않는다.
   0  통과(BLOCK·FIX 0개)
   1  BLOCK 또는 FIX 있음
-  2  점검 불가(파일 없음·읽기 실패·python-pptx 없음·교정본 본문 없음) — 통과가 아니다
+  2  점검 불가(파일 없음·읽기 실패·HWP·패키지 없음·교정본 본문 없음) — 통과가 아니다
 
 사용법
   python parity_check.py 원본.pptx 교정본.md
@@ -44,8 +44,9 @@ NUM = re.compile(
     r"(?<![A-Za-z0-9.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}|\d)(?![\d.,]\d)(\s*" + UNIT + r")?"
 )
 LEAD_NO = re.compile(r"^\s*(?:\d{1,2}[.)]\s|[①-⑳]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.)")
-SECTION = re.compile(r"^\s{0,3}#{1,6}\s*(.+?)\s*$")
-SKIP_SECTIONS = ("뺀 것", "뺀것", "고친 곳", "고친곳", "확인 필요", "구조 변경", "진단", "헤드라인 후보", "점수", "평가")
+SECTION = re.compile(r"^\s{0,3}(?:#{1,6}\s*(.+?)|\[([^\]]{1,20})\][^|]*?)\s*$")
+SKIP_SECTIONS = ("뺀 것", "뺀것", "고친 곳", "고친곳", "확인 필요", "확인 요청", "구조 변경", "진단", "총평",
+                 "대비표", "덩어리", "헤드라인 후보", "점수", "평가")
 
 
 class CheckError(Exception):
@@ -61,6 +62,8 @@ def numbers(text: str) -> dict[str, str]:
             raw, unit = m.group(1), (m.group(2) or "").strip()
             if len(raw) == 1 and not unit:
                 continue
+            if set(raw.replace(",", "").replace(".", "")) == {"0"}:
+                continue  # 00·000원 같은 빈 수치 자리표시
             val = raw.replace(",", "")
             key = val + ("%p" if unit == "%p" else "%" if unit == "%" else "")
             found.setdefault(key, line.strip()[:80])
@@ -92,11 +95,31 @@ def read_pptx(path: Path) -> str:
     return "\n".join(out)
 
 
+def read_docx(path: Path) -> str:
+    try:
+        from docx import Document
+    except ImportError as e:
+        raise CheckError("python-docx가 없어 DOCX를 읽지 못함 (pip install python-docx)") from e
+    try:
+        doc = Document(str(path))
+    except Exception as e:
+        raise CheckError(f"DOCX를 읽지 못함: {path.name} ({e})") from e
+    out = [p.text for p in doc.paragraphs if p.text.strip()]
+    for t in doc.tables:
+        out.extend(" | ".join(c.text for c in row.cells) for row in t.rows)
+    return "\n".join(out)
+
+
 def read_any(path: Path) -> str:
     if not path.is_file():
         raise CheckError(f"파일 없음: {path}")
-    if path.suffix.lower() == ".pptx":
+    suf = path.suffix.lower()
+    if suf in (".hwp", ".hwpx"):
+        raise CheckError("HWP는 직접 읽지 못함 — 한글에서 DOCX나 TXT로 저장해 다시 줄 것")
+    if suf == ".pptx":
         return read_pptx(path)
+    if suf == ".docx":
+        return read_docx(path)
     try:
         return path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
@@ -110,7 +133,10 @@ def split_revised(text: str) -> tuple[str, str, str]:
     for line in text.splitlines():
         m = SECTION.match(line)
         if m:
-            title = m.group(1)
+            title = m.group(1) or m.group(2) or ""
+            if m.group(2) and not any(k in m.group(0) for k in SKIP_SECTIONS + ("수정본", "교정본")):
+                cur.append(line)  # 본문 속 [라벨] 줄은 제목으로 보지 않는다
+                continue
             if any(k in title for k in ("뺀 것", "뺀것")):
                 cur = dropped
             elif any(k in title for k in ("고친 곳", "고친곳")):
@@ -127,7 +153,7 @@ def split_revised(text: str) -> tuple[str, str, str]:
 def run(orig_path: Path, rev_path: Path, dropped_path: Path | None, allow: set[str]) -> int:
     orig = numbers(read_any(orig_path))
     rev_text = read_any(rev_path)
-    if rev_path.suffix.lower() == ".pptx":
+    if rev_path.suffix.lower() in (".pptx", ".docx"):
         body, dropped, fixed = rev_text, "", ""
     else:
         body, dropped, fixed = split_revised(rev_text)
